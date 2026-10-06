@@ -84,6 +84,12 @@ on:
         required: false
         type: boolean
 
+      lfs:
+        description: Whether to download Git LFS files
+        default: false
+        required: false
+        type: boolean
+
       # https://docs.docker.com/engine/reference/commandline/buildx_build/#cache-from
       cache-from:
         description: Cache from
@@ -254,6 +260,7 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
           submodules: ${{ inputs.submodules }}
+          lfs: ${{ inputs.lfs }}
 
       - name: Build and push container
         id: build-push
