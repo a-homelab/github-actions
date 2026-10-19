@@ -1,0 +1,120 @@
+name: Test Filter Matrix
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "actions/filter-matrix/**"
+      - ".github/workflows/test-filter-matrix.yaml"
+  pull_request:
+    paths:
+      - "actions/filter-matrix/**"
+      - ".github/workflows/test-filter-matrix.yaml"
+
+permissions:
+  contents: read
+
+env:
+  TABLE: |
+    [
+      {"platform": "linux/amd64", "runs-on": "ubuntu-latest"},
+      {"platform": "linux/arm64", "runs-on": "ubuntu-24.04-arm"}
+    ]
+
+jobs:
+  # Each case asserts the exact output, not just that the step ran. Expected
+  # values are normalised through `jq -c` so the comparison is on JSON, not
+  # on whitespace.
+  filter:
+    name: Filter rows
+    runs-on: ubuntu-latest
+    outputs:
+      two-rows: ${{ steps.two.outputs.include }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Keep both rows
+        id: two
+        uses: ./actions/filter-matrix
+        with:
+          include: ${{ env.TABLE }}
+          key: platform
+          values: '["linux/amd64", "linux/arm64"]'
+
+      - name: Keep one row
+        id: one
+        uses: ./actions/filter-matrix
+        with:
+          include: ${{ env.TABLE }}
+          key: platform
+          values: '["linux/arm64"]'
+
+      - name: Unknown value fails under strict
+        id: strict
+        continue-on-error: true
+        uses: ./actions/filter-matrix
+        with:
+          include: ${{ env.TABLE }}
+          key: platform
+          values: '["linux/arm64", "linux/riscv64"]'
+
+      - name: Unknown value is ignored with strict off
+        id: lenient
+        uses: ./actions/filter-matrix
+        with:
+          include: ${{ env.TABLE }}
+          key: platform
+          values: '["linux/arm64", "linux/riscv64"]'
+          strict: false
+
+      - name: Assert
+        env:
+          TWO: ${{ steps.two.outputs.include }}
+          TWO_COUNT: ${{ steps.two.outputs.count }}
+          ONE: ${{ steps.one.outputs.include }}
+          ONE_COUNT: ${{ steps.one.outputs.count }}
+          STRICT_OUTCOME: ${{ steps.strict.outcome }}
+          LENIENT: ${{ steps.lenient.outputs.include }}
+          LENIENT_COUNT: ${{ steps.lenient.outputs.count }}
+        run: |
+          set -euo pipefail
+          fail=0
+          assert() {
+            if [[ "$2" != "$3" ]]; then
+              echo "::error::$1: expected $3, got $2"
+              fail=1
+            fi
+          }
+          assert "two rows" "${TWO}" "$(jq -c . <<< "${TABLE}")"
+          assert "two rows count" "${TWO_COUNT}" "2"
+          assert "one row" "${ONE}" "$(jq -c '[.[1]]' <<< "${TABLE}")"
+          assert "one row count" "${ONE_COUNT}" "1"
+          assert "strict outcome" "${STRICT_OUTCOME}" "failure"
+          assert "lenient" "${LENIENT}" "$(jq -c '[.[1]]' <<< "${TABLE}")"
+          assert "lenient count" "${LENIENT_COUNT}" "1"
+          exit "${fail}"
+
+  # The output must be consumable by a real strategy block, which is the
+  # thing every caller does with it.
+  consume:
+    name: Run on ${{ matrix.platform }}
+    needs: filter
+    runs-on: ${{ matrix.runs-on }}
+    strategy:
+      matrix:
+        include: ${{ fromJson(needs.filter.outputs.two-rows) }}
+    steps:
+      - name: Runner matches the row
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          RUNS_ON: ${{ matrix.runs-on }}
+        run: |
+          set -euo pipefail
+          arch=$(uname -m)
+          case "${PLATFORM}" in
+            linux/amd64) [[ "${arch}" == x86_64 ]] ;;
+            linux/arm64) [[ "${arch}" == aarch64 ]] ;;
+            *) echo "::error::unexpected platform ${PLATFORM}"; exit 1 ;;
+          esac
+          echo "${PLATFORM} ran on ${RUNS_ON} (${arch})"

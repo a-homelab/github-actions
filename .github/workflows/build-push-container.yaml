@@ -1,5 +1,14 @@
 name: Docker Build and Push
 
+# Reusable workflow that builds an image on GitHub-hosted runners, one native
+# runner per platform, and pushes it to ghcr and/or ECR.
+#
+#   prepare -> build-push (one job per requested platform) -> merge
+#
+# Every leg pushes its image by digest, untagged. `merge` creates the tags
+# from the per-platform digests, for one platform or two, so nothing is
+# visible under a tag until every leg has built and, when enabled, scanned.
+
 on:
   workflow_call:
     inputs:
@@ -57,9 +66,8 @@ on:
       push:
         description: |
           Whether to push the built image. Set to `false` to validate the
-          Dockerfile (build-only). When `false`, the digest export, digest
-          artifact upload, and the manifest-merge job are skipped. The
-          Trivy scan still runs against the locally-loaded image.
+          Dockerfile (build-only). When `false`, the registry login, digest
+          export, digest artifact upload, scan and the merge job are skipped.
 
           Use single-platform input (`platforms: '["linux/amd64"]'`) for
           validation runs to avoid wasted multi-platform builds.
@@ -90,44 +98,58 @@ on:
         required: false
         type: boolean
 
+      cache:
+        description: |
+          Export the layer cache to the GitHub Actions cache and import it on the
+          next build. Off by default: the Actions cache is 10 GB per repository
+          and a full export carries every layer including the base image, so
+          one large image evicts everything else the repository caches.
+        default: false
+        required: false
+        type: boolean
+
       # https://docs.docker.com/engine/reference/commandline/buildx_build/#cache-from
       cache-from:
-        description: Cache from
+        description: Additional cache sources, one per line.
         required: false
         type: string
 
       # https://docs.docker.com/engine/reference/commandline/buildx_build/#cache-to
       cache-to:
-        description: Cache to
+        description: Additional cache destinations, one per line.
         required: false
         type: string
 
-      enable-cache-mounts:
-        description: Persist BuildKit RUN --mount=type=cache mounts across builds. Disabled by default due to slow post-build tar operations.
-        default: false
+      scan:
+        description: |
+          Run Trivy against each platform's pushed image, by digest, before
+          the tags are created. Informational: findings go to the job summary
+          and do not fail the build. Ignored for validation builds, which push
+          nothing.
+        default: true
         required: false
         type: boolean
 
       allow-fail:
-        description: Wether to allow the workflow to continue if the job fails
+        description: Whether to allow the workflow to continue if the job fails
         default: false
         required: false
         type: boolean
 
       runs-on:
-        description: Runner tag to run this workflow on
+        description: Runner label for the utility jobs (tag computation, manifest merge)
         default: ubuntu-latest
         required: false
         type: string
 
       runs-on-linux-amd64:
-        description: Runner tag to run this workflow on for linux/amd64
+        description: Runner label for linux/amd64 builds. ubuntu-latest has about 20 GB free; an image whose extracted size approaches that needs a larger runner here.
         default: ubuntu-latest
         required: false
         type: string
 
       runs-on-linux-arm64:
-        description: Runner tag to run this workflow on for linux/arm64
+        description: Runner label for linux/arm64 builds. Must be a native arm64 runner.
         default: ubuntu-24.04-arm
         required: false
         type: string
@@ -142,6 +164,17 @@ on:
         required: false
       RELEASE_BOT_PRIVATE_KEY:
         description: Release bot Github App private key
+        required: false
+      # A `secrets:` input rather than a `with:` one because a caller's `with:`
+      # block cannot reference its `secrets` context; this is the only channel
+      # through which a repository secret reaches the build.
+      build-secrets:
+        description: |
+          BuildKit secrets, one `id=value` per line, forwarded to `docker build --secret`.
+          Each is mounted for `RUN --mount=type=secret,id=<id>` at /run/secrets/<id> and
+          never enters a layer or the cache. Values are single lines: encode multi-line
+          material (a TOML or PEM file) as base64 and decode it inside the RUN.
+          `github_token` is reserved for the token this workflow supplies.
         required: false
 
     outputs:
@@ -172,15 +205,16 @@ permissions:
   packages: write
 
 jobs:
-  compute-tags:
-    name: Compute image tags
+  prepare:
+    name: Prepare tags and build matrix
     runs-on: ${{ inputs.runs-on }}
     outputs:
-      images: ${{ steps.compute-tags.outputs.images }}
-      tags: ${{ steps.compute-tags.outputs.tags }}
+      tags: ${{ steps.tags.outputs.tags }}
+      matrix-include: ${{ steps.matrix.outputs.include }}
+      artifacts-suffix: ${{ steps.suffix.outputs.suffix }}
     steps:
       - name: Compute tags
-        id: compute-tags
+        id: tags
         uses: a-homelab/github-actions/actions/compute-image-tags@main
         with:
           service-name: ${{ inputs.service-name }}
@@ -189,48 +223,36 @@ jobs:
           tag-latest: ${{ inputs.tag-latest }}
           tags: ${{ inputs.tags }}
 
-  generate-artifacts-suffix:
-    name: Generate unique suffix for artifacts within the matrix run
-    runs-on: ${{ inputs.runs-on }}
-    outputs:
-      suffix: ${{ steps.generate-suffix.outputs.suffix }}
-    steps:
-      - name: Generate suffix
-        id: generate-suffix
+      # One row per supported platform, paired with the runner that builds it
+      # natively. The requested platforms select the rows.
+      - name: Build matrix
+        id: matrix
+        uses: a-homelab/github-actions/actions/filter-matrix@main
+        with:
+          key: platform
+          values: ${{ inputs.platforms }}
+          include: |
+            [
+              {"platform": "linux/amd64", "runs-on": "${{ inputs.runs-on-linux-amd64 }}"},
+              {"platform": "linux/arm64", "runs-on": "${{ inputs.runs-on-linux-arm64 }}"}
+            ]
+
+      # Digest artifacts are named per platform; the suffix keeps two runs of
+      # this workflow in the same caller run (a matrix over services) apart.
+      - name: Generate artifacts suffix
+        id: suffix
         run: |-
-          echo "suffix="$(dd bs=512 if=/dev/urandom count=1 2>/dev/null | LC_ALL=C tr -dc 'a-zA-Z0-9' | head -c 7)"" >> "${GITHUB_OUTPUT}"
+          echo "suffix=$(dd bs=512 if=/dev/urandom count=1 2>/dev/null | LC_ALL=C tr -dc 'a-zA-Z0-9' | head -c 7)" >> "${GITHUB_OUTPUT}"
 
   build-push:
     name: Docker Build and Push ${{ inputs.service-name }} ${{ matrix.platform }}
-    needs:
-      - compute-tags
-      - generate-artifacts-suffix
+    needs: prepare
     runs-on: ${{ matrix.runs-on }}
     continue-on-error: ${{ inputs.allow-fail }}
-    # Pair each requested platform with its native runner without a separate
-    # matrix-computation job: expand the full platform x runner cross product,
-    # then exclude every mismatched pair plus any platform the caller did not
-    # ask for.
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJson(inputs.platforms) }}
-        runs-on:
-          - ${{ inputs.runs-on-linux-amd64 }}
-          - ${{ inputs.runs-on-linux-arm64 }}
-        isAmd64:
-          - ${{ contains(fromJson(inputs.platforms), 'linux/amd64') }}
-        isArm64:
-          - ${{ contains(fromJson(inputs.platforms), 'linux/arm64') }}
-        exclude:
-          - isAmd64: false
-            platform: linux/amd64
-          - isArm64: false
-            platform: linux/arm64
-          - platform: linux/amd64
-            runs-on: ${{ inputs.runs-on-linux-arm64 }}
-          - platform: linux/arm64
-            runs-on: ${{ inputs.runs-on-linux-amd64 }}
+        include: ${{ fromJson(needs.prepare.outputs.matrix-include) }}
     outputs:
       registry: ${{ steps.build-push.outputs.registry }}
       short-sha: ${{ steps.build-push.outputs.short-sha }}
@@ -256,7 +278,7 @@ jobs:
           owner: ${{ github.repository_owner }}
 
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
           submodules: ${{ inputs.submodules }}
@@ -275,34 +297,34 @@ jobs:
           target: ${{ inputs.target }}
           platforms: ${{ matrix.platform }}
           push: ${{ inputs.push }}
-          tag-latest: ${{ inputs.tag-latest }}
-          tags: ${{ needs.compute-tags.outputs.tags }}
-          digest-only: ${{ strategy.job-total > 1 && 'true' || 'false' }}
-          artifacts-suffix: ${{ needs.generate-artifacts-suffix.outputs.suffix }}
-          enable-cache-mounts: ${{ inputs.enable-cache-mounts }}
+          artifacts-suffix: ${{ needs.prepare.outputs.artifacts-suffix }}
+          cache: ${{ inputs.cache }}
           cache-from: ${{ inputs.cache-from }}
           cache-to: ${{ inputs.cache-to }}
+          scan: ${{ inputs.scan }}
+          build-secrets: ${{ secrets.build-secrets }}
           release-bot-github-app-id: ${{ secrets.RELEASE_BOT_APP_ID }}
           release-bot-github-app-private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+  # Every leg pushed by digest and untagged. The tags are created here, after
+  # every leg has built and, when enabled, scanned, for one platform or two;
+  # that ordering is what lets the scan become a gate later without moving.
   merge:
     name: Merge image manifests ${{ inputs.service-name }}
-    # Validation runs (push=false) don't push platform images, so there's
-    # nothing to assemble into a manifest list.
+    # Validation runs (push=false) push nothing, so there is nothing to tag.
     if: ${{ inputs.push }}
     runs-on: ${{ inputs.runs-on }}
     continue-on-error: ${{ inputs.allow-fail }}
     needs:
-      - compute-tags
-      - generate-artifacts-suffix
+      - prepare
       - build-push
     steps:
       - name: Download digests
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8
         with:
-          path: /tmp/digests
-          pattern: 'digests-*-${{ needs.generate-artifacts-suffix.outputs.suffix }}'
+          path: ${{ runner.temp }}/digests
+          pattern: 'digests-*-${{ needs.prepare.outputs.artifacts-suffix }}'
           merge-multiple: true
 
       - name: Set up Docker Buildx
@@ -321,26 +343,31 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The digests live in the canonical repository; imagetools copies the
+      # manifest to every tag, including tags in the other registry.
       - name: Create manifest list and push
-        working-directory: /tmp/digests
+        working-directory: ${{ runner.temp }}/digests
         run: |
+          set -euo pipefail
           tags_args=()
           while IFS= read -r tag
           do
-            if [[ "${tag}" == '' ]]
+            if [[ -n "${tag}" ]]
             then
-              continue
+              tags_args+=(-t "${tag}")
             fi
-            tags_args+=("-t")
-            tags_args+=("${tag}")
           done <<< "${TAGS}"
 
-          echo "command: docker buildx imagetools create ${tags_args[@]} $(printf "${REPOSITORY}@sha256:%s " *)"
+          sources=()
+          for digest in *
+          do
+            sources+=("${REPOSITORY}@sha256:${digest}")
+          done
 
-          docker buildx imagetools create ${tags_args[@]} \
-            $(printf "${REPOSITORY}@sha256:%s " *)
+          echo "docker buildx imagetools create ${tags_args[*]} ${sources[*]}"
+          docker buildx imagetools create "${tags_args[@]}" "${sources[@]}"
         env:
-          TAGS: ${{ needs.compute-tags.outputs.tags }}
+          TAGS: ${{ needs.prepare.outputs.tags }}
           REPOSITORY: ${{ needs.build-push.outputs.repository }}
 
       - name: Inspect image
@@ -354,21 +381,22 @@ jobs:
             docker buildx imagetools inspect "${tag}"
           done <<< "${TAGS}"
         env:
-          TAGS: ${{ needs.compute-tags.outputs.tags }}
+          TAGS: ${{ needs.prepare.outputs.tags }}
 
       - name: Write job summary
         run: |
-          echo "## Container Images Pushed" >> "${GITHUB_STEP_SUMMARY}"
-          echo "" >> "${GITHUB_STEP_SUMMARY}"
-          echo "| Image |" >> "${GITHUB_STEP_SUMMARY}"
-          echo "| ----- |" >> "${GITHUB_STEP_SUMMARY}"
-          while IFS= read -r tag
-          do
-            if [[ "${tag}" == '' ]]
-            then
-              continue
-            fi
-            echo "| \`${tag}\` |" >> "${GITHUB_STEP_SUMMARY}"
-          done <<< "${TAGS}"
+          {
+            echo "## Container Images Pushed"
+            echo ""
+            echo "| Image |"
+            echo "| ----- |"
+            while IFS= read -r tag
+            do
+              if [[ -n "${tag}" ]]
+              then
+                echo "| \`${tag}\` |"
+              fi
+            done <<< "${TAGS}"
+          } >> "${GITHUB_STEP_SUMMARY}"
         env:
-          TAGS: ${{ needs.compute-tags.outputs.tags }}
+          TAGS: ${{ needs.prepare.outputs.tags }}

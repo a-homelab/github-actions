@@ -1,0 +1,96 @@
+name: Test Build and Push Container
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/build-push-container.yaml"
+      - "actions/build-push-container/**"
+      - "tests/build-push-container/**"
+      - ".github/workflows/test-build-push-container.yaml"
+  pull_request:
+    paths:
+      - ".github/workflows/build-push-container.yaml"
+      - "actions/build-push-container/**"
+      - "tests/build-push-container/**"
+      - ".github/workflows/test-build-push-container.yaml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# id-token matches what the reusable workflow requests for ECR. A caller that
+# grants less is rejected before anything runs, even with ghcr only.
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+jobs:
+  # Baseline: build + push for both platforms, with every option on.
+  # Exercises the gha cache export, the per-leg scan of the pushed digest,
+  # and the merge job that creates the tags from the per-platform digest
+  # artifacts.
+  test-build-push:
+    uses: ./.github/workflows/build-push-container.yaml
+    with:
+      service-name: test-app
+      context: tests/build-push-container
+      file: tests/build-push-container/Dockerfile
+      platforms: '["linux/amd64","linux/arm64"]'
+      tag-latest: false
+      cache: true
+      scan: true
+
+  # Single platform, pushed, defaults otherwise. The one leg pushes by digest
+  # and the merge job creates the tags, the same path as multi-platform. Scan
+  # on, cache off: this is what a caller gets without asking.
+  test-build-push-single-platform:
+    uses: ./.github/workflows/build-push-container.yaml
+    with:
+      service-name: test-app-single
+      context: tests/build-push-container
+      file: tests/build-push-container/Dockerfile
+      platforms: '["linux/amd64"]'
+      tag-latest: false
+
+  # Validation: build only, single platform. Mirrors the PR validation path
+  # used by callers that gate pushes on a label. Confirms the workflow:
+  #   - skips the GHCR login (no registry credentials needed)
+  #   - skips digest export, digest artifact upload, the scan and the merge job
+  test-validate-only:
+    uses: ./.github/workflows/build-push-container.yaml
+    with:
+      service-name: test-app-validate
+      context: tests/build-push-container
+      file: tests/build-push-container/Dockerfile
+      platforms: '["linux/amd64"]'
+      push: false
+
+  # Validation, multi-platform. The matrix runs each platform independently
+  # with `push: false`; the merge job must still be skipped.
+  test-validate-only-multi-platform:
+    uses: ./.github/workflows/build-push-container.yaml
+    with:
+      service-name: test-app-validate-multi
+      context: tests/build-push-container
+      file: tests/build-push-container/Dockerfile
+      platforms: '["linux/amd64","linux/arm64"]'
+      push: false
+
+  # Build secrets: the caller's `secrets.build-secrets` reach `RUN --mount=type=secret`.
+  # The Dockerfile asserts on both values and fails the build if either is missing or
+  # wrong, so a broken forwarding path fails here rather than in a caller's image.
+  test-build-secrets:
+    uses: ./.github/workflows/build-push-container.yaml
+    with:
+      service-name: test-app-secrets
+      context: tests/build-push-container
+      file: tests/build-push-container/Dockerfile.secrets
+      platforms: '["linux/amd64"]'
+      push: false
+    secrets:
+      build-secrets: |
+        greeting=hello from the caller
+        note_b64=ZGVjb2RlZCBpbnNpZGUgdGhlIGJ1aWxk

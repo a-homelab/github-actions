@@ -1,0 +1,70 @@
+name: Filter Matrix
+description: |
+  Keeps the rows of a matrix `include` table whose `key` is in `values`, and
+  emits the result for `strategy.matrix.include`.
+
+  Write every combination a job supports as one row, with whatever that row
+  needs alongside it (runner label, image, version), then select the rows a
+  caller asked for. This replaces the cross-product-plus-exclude idiom, which
+  cannot express "pair each value with its own settings" without one matrix
+  dimension and one exclude rule per pair: GitHub applies `exclude` before
+  `include`, so an `include` row that matches nothing becomes a new job and
+  no `exclude` can remove it.
+
+  Rows keep the order of the table, not of `values`.
+
+inputs:
+  include:
+    description: JSON list of objects. The full table of combinations, each row a complete set of matrix keys.
+    required: true
+
+  key:
+    description: Field to filter on, e.g. `platform`. Every row must have it.
+    required: true
+
+  values:
+    description: JSON list of values to keep, e.g. `["linux/amd64"]`.
+    required: true
+
+  strict:
+    description: Fail when a value in `values` matches no row. Catches a mistyped value that would otherwise silently drop a job.
+    required: false
+    default: "true"
+
+outputs:
+  include:
+    description: Filtered JSON list, for `strategy.matrix.include`.
+    value: ${{ steps.filter.outputs.include }}
+
+  count:
+    description: Number of rows kept. Zero is possible with `strict` off; gate the consuming job on it, because an empty `include` fails at strategy evaluation.
+    value: ${{ steps.filter.outputs.count }}
+
+runs:
+  using: composite
+  steps:
+    - name: Filter rows
+      id: filter
+      shell: bash
+      env:
+        INCLUDE: ${{ inputs.include }}
+        KEY: ${{ inputs.key }}
+        VALUES: ${{ inputs.values }}
+        STRICT: ${{ inputs.strict }}
+      run: |
+        set -euo pipefail
+        include=$(jq -c --arg key "${KEY}" --argjson values "${VALUES}" --argjson strict "${STRICT}" '
+          if type != "array" then error("include must be a JSON list of objects, got \(type)") else . end
+          | if ($values | type) != "array" then error("values must be a JSON list, got \($values | type)") else . end
+          | if any(.[]; has($key) | not) then error("every include row must have key \"\($key)\"") else . end
+          | ($values - [.[][$key]]) as $missing
+          | if $strict and ($missing | length) > 0 then
+              error("no include row where \($key) is one of \($missing)")
+            else
+              [.[] | select(.[$key] | IN($values[]))]
+            end
+        ' <<< "${INCLUDE}")
+        {
+          echo "include=${include}"
+          echo "count=$(jq length <<< "${include}")"
+        } >> "${GITHUB_OUTPUT}"
