@@ -306,6 +306,12 @@ runs:
         image-ref: ${{ steps.image-name.outputs.repository }}@${{ steps.build-push.outputs.digest }}
         format: table
         output: trivy-results.txt
+        # The action's cache restores whatever the last successful scan saved,
+        # Java DB included, and Trivy re-downloads a DB older than a day on top
+        # of it. On mi-casa-shared that was a 983 MB archive unpacked beside a
+        # fresh download, enough to fill the runner. A fresh vulnerability DB
+        # takes about ten seconds from mirror.gcr.io.
+        cache: false
       env:
         # Explicit credentials only for ghcr. An ECR repository is read with
         # the Docker config that login-ecr wrote, which these would override.
