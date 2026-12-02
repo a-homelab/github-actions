@@ -10,7 +10,7 @@ runs:
   using: composite
   steps:    
     - name: Configure AWS credentials for ECR
-      uses: aws-actions/configure-aws-credentials@v4
+      uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6
       with:
         aws-region: us-east-2
         mask-aws-account-id: false

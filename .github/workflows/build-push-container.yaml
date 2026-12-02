@@ -270,7 +270,7 @@ jobs:
       # Callers that pass no App secrets fall back to GITHUB_TOKEN below.
       - name: Create Github App token
         if: env.HAS_APP_TOKEN == 'true'
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         id: app-token
         with:
           app-id: ${{ secrets.RELEASE_BOT_APP_ID }}
