@@ -41,7 +41,7 @@ runs:
 
     - name: Upload coverage to Codecov
       if: inputs.upload-coverage == 'true'
-      uses: codecov/codecov-action@v4
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
       with:
         token: ${{ inputs.codecov-token }}
         files: lcov.info
