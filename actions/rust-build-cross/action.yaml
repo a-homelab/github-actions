@@ -16,7 +16,7 @@ runs:
   using: composite
   steps:
     - name: Install cross
-      uses: taiki-e/install-action@cross
+      uses: taiki-e/install-action@842b69b1173e2793b09a738328216224b3d3129b # cross
 
     - name: Run cross build
       shell: bash
