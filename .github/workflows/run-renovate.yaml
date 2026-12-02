@@ -1,0 +1,64 @@
+name: Run Renovate
+
+# Runs Renovate on this repository through the reusable workflow in
+# renovate.yaml. Other repositories call the same workflow by its full path;
+# see docs/renovate.md.
+
+on:
+  schedule:
+    # Hourly, at a minute other than :00, which GitHub delays or drops under
+    # load. This repository is public, so the runs cost no Actions minutes.
+    - cron: "17 * * * *"
+  # Re-run when the repository's Renovate config changes.
+  push:
+    branches:
+      - main
+    paths:
+      - renovate.jsonc
+  # A ticked checkbox in the dependency dashboard or a Renovate PR. The
+  # reusable workflow ignores edits that Renovate makes itself.
+  issues:
+    types:
+      - edited
+  pull_request:
+    types:
+      - edited
+  workflow_dispatch:
+    inputs:
+      log-level:
+        description: Renovate log level
+        type: choice
+        default: info
+        options:
+          - info
+          - debug
+      dry-run:
+        description: Dry run mode (off runs for real)
+        type: choice
+        default: "off"
+        options:
+          - "off"
+          - extract
+          - lookup
+          - full
+      repository-cache:
+        description: Repository cache
+        type: choice
+        default: enabled
+        options:
+          - enabled
+          - disabled
+          - reset
+
+permissions: {}
+
+jobs:
+  renovate:
+    uses: ./.github/workflows/renovate.yaml
+    with:
+      client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+      log-level: ${{ inputs.log-level || 'info' }}
+      dry-run: ${{ inputs.dry-run != 'off' && inputs.dry-run || '' }}
+      repository-cache: ${{ inputs.repository-cache || 'enabled' }}
+    secrets:
+      app-private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}

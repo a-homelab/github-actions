@@ -1,37 +1,169 @@
 name: Renovate
 
+# Reusable workflow that runs self-hosted Renovate against the calling
+# repository, as the a-homelab-renovate GitHub App. Each repository calls it
+# from its own workflow, which owns the schedule. The repository's
+# renovate.jsonc, extending a-homelab/renovate-config, holds the update rules;
+# this workflow sets only Renovate's global (self-hosted) config.
+#
+# Caller usage is in docs/renovate.md.
+
 on:
-  schedule:
-    - cron: "0 1 * * *"
-  
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      client-id:
+        description: Client ID of the a-homelab-renovate GitHub App. Pass vars.RENOVATE_APP_CLIENT_ID.
+        required: true
+        type: string
+      log-level:
+        description: Renovate LOG_LEVEL, info or debug.
+        required: false
+        type: string
+        default: info
+      dry-run:
+        description: Renovate dryRun mode (extract, lookup or full). Empty runs for real.
+        required: false
+        type: string
+        default: ""
+      repository-cache:
+        description: Renovate repositoryCache (enabled, disabled or reset).
+        required: false
+        type: string
+        default: enabled
+      runs-on:
+        description: Runner label.
+        required: false
+        type: string
+        default: ubuntu-latest
+    secrets:
+      app-private-key:
+        description: Private key of the a-homelab-renovate GitHub App. Pass secrets.RENOVATE_APP_PRIVATE_KEY.
+        required: true
+
+permissions: {}
+
+env:
+  # renovate: datasource=docker depName=ghcr.io/renovatebot/renovate
+  RENOVATE_VERSION: 45.11.0
+  # Renovate's default repository cache location inside its container. The
+  # action mounts /tmp from the runner, so the same path works on both sides.
+  CACHE_DIR: /tmp/renovate/cache/renovate/repository
 
 jobs:
   renovate:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        org:
-          - benfuu
-          - a-homelab
-          - pixie-duster
+    name: Renovate
+    # Renovate edits the dependency dashboard and its own PRs on every run, so
+    # only edits by a person (a ticked checkbox) start a run, and forks never
+    # run it: they have no access to the App's key.
+    if: >-
+      github.repository_owner == 'a-homelab' && (
+        github.event_name == 'schedule' ||
+        github.event_name == 'workflow_dispatch' ||
+        github.event_name == 'push' ||
+        (github.event_name == 'issues' &&
+          github.event.sender.type == 'User' &&
+          github.event.issue.title == 'Dependency Dashboard') ||
+        (github.event_name == 'pull_request' &&
+          github.event.sender.type == 'User' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          startsWith(github.event.pull_request.head.ref, 'renovate/'))
+      )
+    runs-on: ${{ inputs.runs-on }}
+    # The App installation token expires after an hour.
+    timeout-minutes: 45
+    # One run per repository at a time. A run cancelled midway can leave a
+    # branch half-updated, so a new run waits instead.
+    concurrency:
+      group: renovate-${{ github.repository }}
+      cancel-in-progress: false
+    permissions: {}
     steps:
-      - name: Checkout sources
-        uses: actions/checkout@v4
-
-      - name: Generate Github App token
-        id: app-token
-        uses: actions/create-github-app-token@v1
-        with:
-          app-id: ${{ secrets.RENOVATE_GITHUB_APP_ID }}
-          private-key: ${{ secrets.RENOVATE_GITHUB_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-
-      - name: Self-hosted Renovate
-        uses: renovatebot/github-action@v40.2.1
-        with:
-          configurationFile: .github/workflows/renovate/renovate.json
-          token: ${{ steps.app-token.outputs.token }}
+      # workflow_call inputs can't be enums, so a caller's typo would otherwise
+      # reach Renovate's config, or skip the cache restore but still save.
+      - name: Check inputs
         env:
-          RENOVATE_AUTODISCOVER_FILTER: "${{ matrix.org }}/*"
+          LOG_LEVEL: ${{ inputs.log-level }}
+          DRY_RUN: ${{ inputs.dry-run }}
+          REPOSITORY_CACHE: ${{ inputs.repository-cache }}
+        run: |
+          status=0
+          case "$LOG_LEVEL" in
+            info | debug) ;;
+            *) echo "::error::log-level must be info or debug, got '${LOG_LEVEL}'"; status=1 ;;
+          esac
+          case "$DRY_RUN" in
+            "" | extract | lookup | full) ;;
+            *) echo "::error::dry-run must be empty, extract, lookup or full, got '${DRY_RUN}'"; status=1 ;;
+          esac
+          case "$REPOSITORY_CACHE" in
+            enabled | disabled | reset) ;;
+            *) echo "::error::repository-cache must be enabled, disabled or reset, got '${REPOSITORY_CACHE}'"; status=1 ;;
+          esac
+          exit "$status"
+
+      - name: Get repository name
+        id: repo
+        run: echo "name=${GITHUB_REPOSITORY#*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.client-id }}
+          private-key: ${{ secrets.app-private-key }}
+          # The calling repository, plus renovate-config, which is private and
+          # holds the preset every repository extends.
+          owner: ${{ github.repository_owner }}
+          repositories: |
+            ${{ steps.repo.outputs.name }}
+            renovate-config
+
+      - name: Restore repository cache
+        id: cache-restore
+        if: inputs.repository-cache == 'enabled'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CACHE_DIR }}
+          key: renovate-repository-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            renovate-repository-
+
+      # The runner restores the files as its own user; Renovate runs as user
+      # 12021 inside its container and cannot write to them otherwise.
+      - name: Fix repository cache ownership
+        if: steps.cache-restore.outputs.cache-matched-key != ''
+        run: sudo chown -R 12021:0 /tmp/renovate
+
+      - name: Set dry run
+        if: inputs.dry-run != ''
+        env:
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: echo "RENOVATE_DRY_RUN=${DRY_RUN}" >> "$GITHUB_ENV"
+
+      - name: Run Renovate
+        uses: renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5 # v48.0.1
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          renovate-version: ${{ env.RENOVATE_VERSION }}
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          # Every repository carries its own renovate.jsonc, so a repository
+          # without one is skipped instead of getting an onboarding PR.
+          RENOVATE_ONBOARDING: "false"
+          RENOVATE_REQUIRE_CONFIG: required
+          # Commit through GitHub's API, so GitHub signs Renovate's commits.
+          RENOVATE_PLATFORM_COMMIT: enabled
+          RENOVATE_REPOSITORY_CACHE: ${{ inputs.repository-cache }}
+          LOG_LEVEL: ${{ inputs.log-level }}
+
+      # Cache keys are immutable, so each run saves under its own key and the
+      # next run restores the newest. Runs started by a pull request edit save
+      # into that PR's cache scope, where scheduled runs cannot read it.
+      - name: Save repository cache
+        if: >-
+          inputs.repository-cache != 'disabled' &&
+          github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.CACHE_DIR }}
+          key: renovate-repository-${{ github.run_id }}-${{ github.run_attempt }}
