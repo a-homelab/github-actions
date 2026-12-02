@@ -1,0 +1,49 @@
+# Every pull request. Branch protection requires only the `CI` job, which
+# passes when every other job passed, or was skipped and is listed in its
+# `allowed-skips`. The Renovate review skips itself on other PRs through its
+# job `if:`; a workflow skipped by a path or branch filter would leave its
+# checks pending and block those PRs instead.
+name: CI (pull request)
+
+on:
+  pull_request:
+    branches:
+      - main
+    # Not `edited`: Renovate rewrites its PR body on every run.
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+permissions: {}
+
+jobs:
+  renovate-review:
+    if: >-
+      github.event.pull_request.user.login == 'a-homelab-renovate[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'renovate/')
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/renovate-review.yaml
+    with:
+      enforce: false
+    secrets:
+      claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  ci:
+    name: CI
+    needs:
+      - renovate-review
+    # Without always(), a failed job would make this one skipped, and a
+    # skipped required check counts as passing.
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check every job passed
+        uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          allowed-skips: renovate-review
+          jobs: ${{ toJSON(needs) }}
