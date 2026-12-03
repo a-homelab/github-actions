@@ -11,8 +11,8 @@ context -> assess -> report
 ```
 
 - **context** fingerprints the PR's diff with `git patch-id`. Renovate rebases its branches often, and a rebase that changes nothing keeps the fingerprint, so the job reuses an earlier `pass` for the same change instead of paying for another review. A `hold` is always reviewed again. The job also checks for the override label.
-- **assess** runs Claude Code (`anthropics/claude-code-action`) on the PR's base commit with a read-only token. Claude reads the PR through `gh pr view` and `gh pr diff`, release notes through `gh release view` and `raw.githubusercontent.com`, and the repository's files, and returns a JSON verdict: `verdict`, `risk`, `summary`, `updates` with their breaking changes, `deprecations`, and `actions_required`. `deprecations` lists what the repository uses that the new version deprecates but still accepts, such as an action input with a `deprecationMessage` in the new `action.yml`, with its replacement. A deprecation alone doesn't make a hold.
-- **report** turns the verdict into one PR comment, updated in place on each run, and the job's pass or fail. It never runs Claude.
+- **assess** runs Claude Code (`anthropics/claude-code-action`) on the PR's base commit with a read-only token. Claude reads the PR through `gh pr view` and `gh pr diff`, release notes through `gh release view` and `raw.githubusercontent.com`, and the repository's files, and returns a JSON verdict: `verdict`, `risk`, `summary`, `updates`, `findings`, and `actions_required`. Each finding is one change that matters to the repository, described in [Findings](#findings). A deprecation alone doesn't make a hold.
+- **report** checks each finding's `fix`, turns the verdict into one PR comment, updated in place on each run, and sets the job's pass or fail and the workflow's outputs. It never runs Claude.
 
 ## Setting up a repository
 
@@ -88,8 +88,37 @@ Keep the Renovate condition on the job, not on the workflow's triggers. On other
 | `allowed-domains` | empty | Extra domains Claude can fetch, one per line, for example `artifacthub.io`. |
 | `rendered-diff-artifact` | empty | An artifact from the same run with rendered output for the change, such as a Helm template diff. Claude reads it from `.renovate-review/rendered`. |
 | `override-label` | `renovate-review/override` | A PR label that passes the review without running Claude. |
+| `fixable-paths` | empty | Files the Renovate fixer may change, one glob per line. `*` and `?` stay within a directory, and `**` crosses directories. A finding in any other file is `manual`. |
 
 The secret `claude-code-oauth-token` is the Claude Code OAuth token.
+
+## Findings
+
+A finding is one breaking change, deprecation, changed default, security fix, behaviour change, or other note, tied to the file it affects. Every field is always present, and one that doesn't apply is `null`:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | `f1`, `f2`, ... in the order Claude returned them. The report job assigns them. |
+| `kind` | `breaking`, `deprecation`, `default-change`, `security`, `behaviour-change`, or `other`. |
+| `title`, `detail` | A one-line summary, and free text. |
+| `dependency`, `version` | The update and the version that introduces the change. |
+| `file`, `locator` | The path from the repository root, and where in it: a YAML path such as `jobs.release.steps[0].with.app-id`, or a line. |
+| `current`, `replacement` | The exact lines in `file` today, and the exact lines they must become. |
+| `source_url` | The release note, changelog or `action.yml` at the new version that states the change. |
+| `confidence` | `high`, `medium` or `low`. |
+| `fix` | `auto` when the [Renovate fixer](renovate-fix.md) may apply it, otherwise `manual`. |
+| `check` | What proves a fix, such as `actionlint`, or `null`. |
+
+Claude proposes `fix: auto`, and the report job keeps it only when `file`, `locator`, `current`, `replacement` and `source_url` are all set, `confidence` is `high`, `source_url` is on `https://github.com/` or `https://raw.githubusercontent.com/`, and `file` matches one of the `fixable-paths` globs. Anything else becomes `manual`, so with no `fixable-paths` every finding is manual. The comment groups the findings by kind and shows each `current` and `replacement` as a diff.
+
+## Outputs
+
+| Output | Meaning |
+| --- | --- |
+| `fixable-count` | The number of `fix: auto` findings. `0` when the verdict is missing, reused or overridden. |
+| `findings` | The findings as a JSON array, after the report job's check. `[]` when `fixable-count` is `0` for one of those reasons. |
+
+[renovate-fix.md](renovate-fix.md) shows how a caller passes them to the fixer.
 
 ## Overriding a hold
 
@@ -106,7 +135,8 @@ Claude reads text that third parties control: release notes, changelogs, and the
 - The prompt carries only the PR number and fixed paths. Claude reads the PR text itself and is told to treat it as data.
 - The assess job checks out the base commit, never the PR's code, and its `GITHUB_TOKEN` can only read. Claude can run `gh pr view`, `gh pr diff`, `gh release view` and `gh release list`, read files, and fetch from `raw.githubusercontent.com` and any `allowed-domains`. It can't edit files, search the web, or run any other command.
 - `allowed_bots` names only `a-homelab-renovate[bot]`. The action treats the bot as an author without write access, so it also blocks shells and package managers and reads Claude's config from the default branch.
-- Only the report job can write, and it writes one comment built from the JSON verdict with `@` escaped, so the comment can't mention anyone.
+- Only the report job can write, and it writes one comment built from the JSON verdict with `@` escaped and code spans closed safely, so the comment can't mention anyone.
+- Claude's `fix: auto` is a proposal. The report job decides it with fixed rules, so the fixer never starts on a finding that lacks a source, exact text, or an allowed path.
 - The action and its dependencies are pinned by commit SHA.
 
 ## Cost

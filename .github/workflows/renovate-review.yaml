@@ -7,7 +7,8 @@ name: Renovate review
 #
 #   context  -> fingerprint the diff; reuse an earlier pass for the same change
 #   assess   -> Claude, read-only, returns a JSON verdict
-#   report   -> deterministic: comment, step summary, pass or fail
+#   report   -> deterministic: checks each finding's `fix`; comment, step
+#               summary, pass or fail, and the outputs renovate-fix.yaml reads
 #
 # Claude reads third-party text (release notes, the PR body), so the job that
 # runs it holds no token that can write and has no shell beyond a few read-only
@@ -53,10 +54,27 @@ on:
         required: false
         type: string
         default: renovate-review/override
+      fixable-paths:
+        description: >-
+          Files the Renovate fixer may change, one glob per line (`*` stays within
+          a directory, `**` crosses directories). A finding outside them is never
+          `fix: auto`. Empty makes every finding manual.
+        required: false
+        type: string
+        default: ""
     secrets:
       claude-code-oauth-token:
         description: Claude Code OAuth token. Pass secrets.CLAUDE_CODE_OAUTH_TOKEN.
         required: true
+    outputs:
+      fixable-count:
+        description: >-
+          Number of `fix: auto` findings, for a renovate-fix.yaml caller. 0 when the
+          verdict is missing, reused or overridden.
+        value: ${{ jobs.report.outputs.fixable-count }}
+      findings:
+        description: The review's findings as a JSON array, with `fix` checked by the report job.
+        value: ${{ jobs.report.outputs.findings }}
 
 permissions: {}
 
@@ -65,17 +83,28 @@ env:
   # returns nothing that matches.
   REVIEW_SCHEMA: >-
     {"type":"object","additionalProperties":false,
-    "required":["verdict","risk","summary","updates","deprecations","actions_required"],
+    "required":["verdict","risk","summary","updates","findings","actions_required"],
     "properties":{
     "verdict":{"type":"string","enum":["pass","hold"]},
     "risk":{"type":"string","enum":["low","medium","high"]},
     "summary":{"type":"string"},
     "updates":{"type":"array","items":{"type":"object","additionalProperties":false,
-    "required":["name","from","to","breaking_changes","notes"],
+    "required":["name","from","to","notes"],
     "properties":{"name":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},
-    "breaking_changes":{"type":"array","items":{"type":"string"}},
     "notes":{"type":"string"}}}},
-    "deprecations":{"type":"array","items":{"type":"string"}},
+    "findings":{"type":"array","items":{"type":"object","additionalProperties":false,
+    "required":["id","kind","title","detail","dependency","version","file","locator",
+    "current","replacement","source_url","confidence","fix","check"],
+    "properties":{"id":{"type":"string"},
+    "kind":{"type":"string","enum":["breaking","deprecation","default-change","security","behaviour-change","other"]},
+    "title":{"type":"string"},"detail":{"type":["string","null"]},
+    "dependency":{"type":["string","null"]},"version":{"type":["string","null"]},
+    "file":{"type":["string","null"]},"locator":{"type":["string","null"]},
+    "current":{"type":["string","null"]},"replacement":{"type":["string","null"]},
+    "source_url":{"type":["string","null"]},
+    "confidence":{"type":"string","enum":["high","medium","low"]},
+    "fix":{"type":"string","enum":["auto","manual"]},
+    "check":{"type":["string","null"]}}}},
     "actions_required":{"type":"array","items":{"type":"string"}}}}
   COMMENT_MARKER: "<!-- renovate-review "
 
@@ -202,9 +231,26 @@ jobs:
 
             For each updated dependency:
             1. Read the release notes for every version between the old and the new one: the PR body's release notes, `gh release view` on the upstream repository, or the changelog on raw.githubusercontent.com. Renovate truncates long PR bodies, so fetch the notes yourself when the body says it was truncated.
-            2. List breaking changes, removed or renamed settings, changed defaults, required migrations, and security fixes.
+            2. List breaking changes, removed or renamed settings, changed defaults, required migrations, security fixes, and other changes in behaviour.
             3. Search this repository for how it uses the dependency (values, settings, flags, inputs, pinned versions of related components) and say whether any breaking change affects that use.
-            4. Find what this repository uses that the new version deprecates, even when it still works. For a GitHub Action, read its `action.yml` (or `action.yaml`) at the new version on raw.githubusercontent.com, and check every input this repository passes and every output it reads against the inputs and outputs listed there: one with a `deprecationMessage`, or one no longer listed. For a Helm chart, container image or tool, check the values, settings, flags and environment variables this repository sets against the deprecations in the release notes and, where there is one, the chart's `values.yaml` at the new version. Report each in `deprecations` with the file that uses it and the replacement, for example: "`app-id` in .github/workflows/release-please.yaml is deprecated in actions/create-github-app-token v3; use `client-id`."
+            4. Find what this repository uses that the new version deprecates, even when it still works. For a GitHub Action, read its `action.yml` (or `action.yaml`) at the new version on raw.githubusercontent.com, and check every input this repository passes and every output it reads against the inputs and outputs listed there: one with a `deprecationMessage`, or one no longer listed. For a Helm chart, container image or tool, check the values, settings, flags and environment variables this repository sets against the deprecations in the release notes and, where there is one, the chart's `values.yaml` at the new version.
+
+            Report what you found in `findings`, one finding per change and per file it affects. Every field is always present; set one that does not apply to null.
+            - `id`: unique within this review, such as `f1`.
+            - `kind`: `breaking` (something this update removes or changes incompatibly), `deprecation` (still works, but deprecated), `default-change`, `security`, `behaviour-change`, or `other` for anything that fits none.
+            - `title`: one line. `detail`: free text for anything else a reviewer should know, or null.
+            - `dependency`, `version`: the update and the version that introduces the change.
+            - `file`, `locator`: the path from the repository root, and where in it: a YAML path such as `jobs.release.steps[0].with.app-id`, or a line number. Null when the finding is not about a place in this repository.
+            - `current`, `replacement`: the exact text in `file` today and the exact text it must become, as whole lines with their indentation, copied from the file. For example `current` "          app-id: 123456" and `replacement` "          client-id: Iv23li0example".
+            - `source_url`: the release note, changelog or `action.yml` at the new version that states the change, on https://github.com or https://raw.githubusercontent.com.
+            - `confidence`: `high` only when the source states the change and its replacement exactly and you read it yourself; otherwise `medium` or `low`.
+            - `check`: what would prove a fix, such as `actionlint` or `helm template` with the repository's values, or null.
+            - `fix`: `auto` only when `file`, `locator`, `current`, `replacement` and `source_url` are all set, `confidence` is `high`, the change is a plain replacement of those lines, and `file` matches one of the fixable paths below. Otherwise `manual`. A version pin (an action ref, image tag or digest, chart version) and Renovate's own config are never `auto`.
+
+            Fixable paths, one glob per line (`*` stays within a directory, `**` crosses directories):
+            ```
+            ${{ inputs.fixable-paths || '(none: set fix to manual on every finding)' }}
+            ```
 
             A deprecation that still works does not make an update a hold; report it and keep the verdict on the other criteria. Something this update removes is a breaking change, not a deprecation.
 
@@ -228,7 +274,48 @@ jobs:
     timeout-minutes: 5
     permissions:
       pull-requests: write
+    outputs:
+      fixable-count: ${{ steps.findings.outputs.fixable-count }}
+      findings: ${{ steps.findings.outputs.findings }}
     steps:
+      # Claude's `fix` is a claim, not a decision: a finding stays `auto` only
+      # when it meets every condition the fixer relies on, so a missing field
+      # or a path outside fixable-paths can never start a fix. Runs before the
+      # report, which can fail the job, so the outputs are always set.
+      - name: Check the findings
+        id: findings
+        env:
+          REASON: ${{ needs.context.outputs.reason }}
+          RESULT: ${{ needs.assess.outputs.result }}
+          FIXABLE_PATHS: ${{ inputs.fixable-paths }}
+        run: |
+          set -euo pipefail
+          verdict=$(jq -r '.verdict // empty' <<<"${RESULT:-null}" 2>/dev/null || true)
+          if [ "$REASON" != "reviewed" ] || { [ "$verdict" != "pass" ] && [ "$verdict" != "hold" ]; }; then
+            echo "fixable-count=0" >> "$GITHUB_OUTPUT"
+            echo "findings=[]" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Globs as in renovate-fix.yaml's verify job: `*` and `?` stay within
+          # a directory, `**` crosses directories, `**/` also matches none.
+          jq -c --arg paths "$FIXABLE_PATHS" '
+            def esc: gsub("(?<c>[.+^$(){}|\\[\\]\\\\])"; "\\\(.c)");
+            def glob_re: "^" + (split("**/") | map(split("**") | map(split("*")
+              | map(split("?") | map(esc) | join("[^/]")) | join("[^/]*")) | join(".*"))
+              | join("(.*/)?")) + "$";
+            def present: . != null and . != "";
+            ($paths | split("\n") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != "")) | map(glob_re)) as $globs
+            | .findings |= (to_entries | map(.value + {id: "f\(.key + 1)"}) | map(
+                .fix = (if .fix == "auto" and .confidence == "high"
+                    and ([.file, .locator, .current, .replacement, .source_url] | all(present))
+                    and (.source_url | test("^https://(github\\.com|raw\\.githubusercontent\\.com)/"))
+                    and (.file as $f | any($globs[]; . as $re | $f | test($re)))
+                  then "auto" else "manual" end)))' <<<"$RESULT" > "${RUNNER_TEMP}/review.json"
+
+          echo "fixable-count=$(jq '[.findings[] | select(.fix == "auto")] | length' "${RUNNER_TEMP}/review.json")" >> "$GITHUB_OUTPUT"
+          echo "findings=$(jq -c '.findings' "${RUNNER_TEMP}/review.json")" >> "$GITHUB_OUTPUT"
+
       - name: Report the verdict
         env:
           GH_TOKEN: ${{ github.token }}
@@ -237,7 +324,6 @@ jobs:
           FINGERPRINT: ${{ needs.context.outputs.fingerprint }}
           COMMENT_ID: ${{ needs.context.outputs.comment-id }}
           ASSESS_RESULT: ${{ needs.assess.result }}
-          RESULT: ${{ needs.assess.outputs.result }}
           ENFORCE: ${{ inputs.enforce }}
           MODEL: ${{ inputs.model }}
           OVERRIDE_LABEL: ${{ inputs.override-label }}
@@ -262,14 +348,44 @@ jobs:
             mode="shadow mode: the check reports but never fails"
           fi
 
-          verdict=$(jq -r '.verdict // empty' <<<"${RESULT:-null}" 2>/dev/null || true)
+          # Written by the previous step only when Claude returned a verdict.
+          result_file="${RUNNER_TEMP}/review.json"
+          verdict=$(jq -r '.verdict // empty' "$result_file" 2>/dev/null || true)
           body_file=$(mktemp)
           if [ "$verdict" = "pass" ] || [ "$verdict" = "hold" ]; then
             # Claude's text derives from third-party release notes, so "@" is
-            # rendered as an entity: the comment can never mention anyone.
+            # rendered as an entity outside code, and backticks can't end a
+            # code span early: the comment can never mention anyone. Diff
+            # lines start with "-" or "+", so they can't close their fence.
             jq -r --arg marker "${COMMENT_MARKER}fingerprint=${FINGERPRINT} verdict=${verdict} -->" \
                   --arg model "$MODEL" --arg mode "$mode" --arg run "$RUN_URL" '
               def safe: gsub("@"; "&#64;");
+              def code: gsub("`"; "'"'"'");
+              def lines: rtrimstr("\n") | split("\n");
+              def heading: {
+                "breaking": "Breaking changes",
+                "security": "Security fixes",
+                "deprecation": "Deprecated in this repository",
+                "default-change": "Changed defaults",
+                "behaviour-change": "Behaviour changes",
+                "other": "Other findings"
+              }[.];
+              def finding:
+                "- **\(.id)** \(.title | safe)"
+                  + (if .dependency then " (\(.dependency | safe)\(if .version then " \(.version | safe)" else "" end))" else "" end)
+                  + ". Fix: \(.fix), confidence: \(.confidence).",
+                (if .detail then "  \(.detail | safe | gsub("\n"; "\n  "))" else empty end),
+                (if .file then "  In `\(.file | code)`\(if .locator then " at `\(.locator | code)`" else "" end)." else empty end),
+                (if .current or .replacement then
+                   "  ```diff",
+                   (.current // empty | lines[] | "  -\(.)"),
+                   (.replacement // empty | lines[] | "  +\(.)"),
+                   "  ```"
+                 else empty end),
+                (if .source_url == null then empty
+                 elif (.source_url | test("^https://(github\\.com|raw\\.githubusercontent\\.com)/[A-Za-z0-9._~/%#?=&+-]*$")) then "  Source: <\(.source_url)>"
+                 else "  Source: `\(.source_url | code)`" end),
+                (if .check then "  Check: `\(.check | code)`" else empty end);
               [ $marker,
                 "## Renovate review: \(.verdict) (risk: \(.risk))",
                 "",
@@ -278,17 +394,16 @@ jobs:
                 "### Updates",
                 (.updates[] |
                   "- **\(.name | safe)** \(.from | safe) -> \(.to | safe)",
-                  (.breaking_changes[] | "  - Breaking: \(. | safe)"),
                   (if .notes != "" then "  - \(.notes | safe)" else empty end)),
-                (if (.deprecations | length) > 0 then
-                  "", "### Deprecated in this repository", (.deprecations[] | "- \(. | safe)")
-                 else empty end),
+                (["breaking", "security", "deprecation", "default-change", "behaviour-change", "other"][] as $kind
+                  | [.findings[] | select(.kind == $kind)]
+                  | if length > 0 then "", "### \($kind | heading)", (.[] | finding) else empty end),
                 (if (.actions_required | length) > 0 then
                   "", "### Before merging", (.actions_required[] | "- \(. | safe)")
                  else empty end),
                 "",
                 "<sub>Reviewed by Claude (\($model)), \($mode). [Run](\($run)).</sub>"
-              ] | join("\n") | .[0:60000]' <<<"$RESULT" > "$body_file"
+              ] | join("\n") | .[0:60000]' "$result_file" > "$body_file"
           else
             verdict=missing
             printf '%s\n%s\n\n%s\n' \
