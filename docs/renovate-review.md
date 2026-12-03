@@ -11,7 +11,7 @@ context -> assess -> report
 ```
 
 - **context** fingerprints the PR's diff with `git patch-id`. Renovate rebases its branches often, and a rebase that changes nothing keeps the fingerprint, so the job reuses an earlier `pass` for the same change instead of paying for another review. A `hold` is always reviewed again. The job also checks for the override label.
-- **assess** runs Claude Code (`anthropics/claude-code-action`) on the PR's base commit with a read-only token. Claude reads the PR through `gh pr view` and `gh pr diff`, release notes through `gh release view` and `raw.githubusercontent.com`, and the repository's files, and returns a JSON verdict: `verdict`, `risk`, `summary`, `updates` with their breaking changes, and `actions_required`.
+- **assess** runs Claude Code (`anthropics/claude-code-action`) on the PR's base commit with a read-only token. Claude reads the PR through `gh pr view` and `gh pr diff`, release notes through `gh release view` and `raw.githubusercontent.com`, and the repository's files, and returns a JSON verdict: `verdict`, `risk`, `summary`, `updates` with their breaking changes, `deprecations`, and `actions_required`. `deprecations` lists what the repository uses that the new version deprecates but still accepts, such as an action input with a `deprecationMessage` in the new `action.yml`, with its replacement. A deprecation alone doesn't make a hold.
 - **report** turns the verdict into one PR comment, updated in place on each run, and the job's pass or fail. It never runs Claude.
 
 ## Setting up a repository

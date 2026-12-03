@@ -65,7 +65,7 @@ env:
   # returns nothing that matches.
   REVIEW_SCHEMA: >-
     {"type":"object","additionalProperties":false,
-    "required":["verdict","risk","summary","updates","actions_required"],
+    "required":["verdict","risk","summary","updates","deprecations","actions_required"],
     "properties":{
     "verdict":{"type":"string","enum":["pass","hold"]},
     "risk":{"type":"string","enum":["low","medium","high"]},
@@ -75,6 +75,7 @@ env:
     "properties":{"name":{"type":"string"},"from":{"type":"string"},"to":{"type":"string"},
     "breaking_changes":{"type":"array","items":{"type":"string"}},
     "notes":{"type":"string"}}}},
+    "deprecations":{"type":"array","items":{"type":"string"}},
     "actions_required":{"type":"array","items":{"type":"string"}}}}
   COMMENT_MARKER: "<!-- renovate-review "
 
@@ -203,6 +204,9 @@ jobs:
             1. Read the release notes for every version between the old and the new one: the PR body's release notes, `gh release view` on the upstream repository, or the changelog on raw.githubusercontent.com. Renovate truncates long PR bodies, so fetch the notes yourself when the body says it was truncated.
             2. List breaking changes, removed or renamed settings, changed defaults, required migrations, and security fixes.
             3. Search this repository for how it uses the dependency (values, settings, flags, inputs, pinned versions of related components) and say whether any breaking change affects that use.
+            4. Find what this repository uses that the new version deprecates, even when it still works. For a GitHub Action, read its `action.yml` (or `action.yaml`) at the new version on raw.githubusercontent.com, and check every input this repository passes and every output it reads against the inputs and outputs listed there: one with a `deprecationMessage`, or one no longer listed. For a Helm chart, container image or tool, check the values, settings, flags and environment variables this repository sets against the deprecations in the release notes and, where there is one, the chart's `values.yaml` at the new version. Report each in `deprecations` with the file that uses it and the replacement, for example: "`app-id` in .github/workflows/release-please.yaml is deprecated in actions/create-github-app-token v3; use `client-id`."
+
+            A deprecation that still works does not make an update a hold; report it and keep the verdict on the other criteria. Something this update removes is a breaking change, not a deprecation.
 
             Return `hold` when a breaking change affects this repository, when a migration or manual step is needed, when the update skips a version that must be applied in order, when the release notes are missing and the update is a major one, or when you are unsure. Otherwise return `pass`. Rate the risk low, medium or high. Keep the summary to a few sentences for a reviewer who has not read the release notes, and put any steps a human must take before or after merging in `actions_required`.
           claude_args: |
@@ -276,6 +280,9 @@ jobs:
                   "- **\(.name | safe)** \(.from | safe) -> \(.to | safe)",
                   (.breaking_changes[] | "  - Breaking: \(. | safe)"),
                   (if .notes != "" then "  - \(.notes | safe)" else empty end)),
+                (if (.deprecations | length) > 0 then
+                  "", "### Deprecated in this repository", (.deprecations[] | "- \(. | safe)")
+                 else empty end),
                 (if (.actions_required | length) > 0 then
                   "", "### Before merging", (.actions_required[] | "- \(. | safe)")
                  else empty end),
