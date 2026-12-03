@@ -1,8 +1,8 @@
 # Renovate review
 
-Reusable workflow that has Claude Code review each Renovate pull request: it reads the updates, their release notes, and how the repository uses what changed, then posts a verdict (`pass` or `hold`) as a PR comment. With `enforce: true` a hold or a missing verdict fails the check, so a repository's `ci-pr.yaml` gate can require it.
+Reusable workflow that has Claude Code review each Renovate pull request: it reads the updates, their release notes, and how the repository uses what changed, then posts a verdict (`pass`, `review` or `hold`) as a PR comment. A clean `pass` is approved by the `a-homelab-renovate-approve` App, so GitHub's auto-merge merges the update once `CI` passes; anything else waits for a person, who is labelled and asked for a review. With `enforce: true` a hold or a missing verdict fails the check, so a repository's `ci-pr.yaml` gate can require it.
 
-Claude can only hold an update. It never approves or merges anything; merging stays with a person, or with Renovate's automerge rules once a repository has them.
+Claude never approves or merges anything itself. Its verdict and findings go through fixed rules in a job that doesn't run Claude, and only that job approves.
 
 ## How it works
 
@@ -12,7 +12,7 @@ context -> assess -> report
 
 - **context** fingerprints the PR's diff with `git patch-id`. Renovate rebases its branches often, and a rebase that changes nothing keeps the fingerprint, so the job reuses an earlier `pass` for the same change instead of paying for another review. A `hold` is always reviewed again. The job also checks for the override label.
 - **assess** runs Claude Code (`anthropics/claude-code-action`) on the PR's base commit with a read-only token. Claude reads the PR through `gh pr view` and `gh pr diff`, release notes through `gh release view` and `raw.githubusercontent.com`, and the repository's files, and returns a JSON verdict: `verdict`, `risk`, `summary`, `updates`, `findings`, and `actions_required`. Each finding is one change that matters to the repository, described in [Findings](#findings). A deprecation alone doesn't make a hold.
-- **report** checks each finding's `fix`, turns the verdict into one PR comment, updated in place on each run, and sets the job's pass or fail and the workflow's outputs. It never runs Claude.
+- **report** checks each finding's `fix` and the verdict, approves a clean pass or withdraws approvals (see [Verdicts and automerge](#verdicts-and-automerge)), labels the PR and requests a review when it waits for a person, turns the verdict into one PR comment, updated in place on each run, and sets the job's pass or fail and the workflow's outputs. It never runs Claude.
 
 ## Setting up a repository
 
@@ -75,6 +75,8 @@ To set up a repository, follow these steps:
 
 3. After a few weeks in shadow mode, when the verdicts have been right, set `enforce: true`.
 
+4. To automerge clean passes, follow [Turning on automerge](#turning-on-automerge).
+
 Keep the Renovate condition on the job, not on the workflow's triggers. On other PRs the job is skipped by its `if:`, and `allowed-skips` lets `CI` pass. A workflow skipped by a path or branch filter leaves its checks pending, which blocks every PR that doesn't match. `edited` is left out of the triggers because Renovate rewrites its PR body on every run.
 
 ## Inputs
@@ -89,22 +91,47 @@ Keep the Renovate condition on the job, not on the workflow's triggers. On other
 | `rendered-diff-artifact` | empty | An artifact from the same run with rendered output for the change, such as a Helm template diff. Claude reads it from `.renovate-review/rendered`. |
 | `override-label` | `renovate-review/override` | A PR label that passes the review without running Claude. |
 | `fixable-paths` | empty | Files the Renovate autofix may change, one glob per line. `*` and `?` stay within a directory, and `**` crosses directories. A finding in any other file is `manual`. |
+| `approve-client-id` | empty | The `a-homelab-renovate-approve` App's client ID. Empty never approves, so nothing automerges. |
+| `reviewers` | empty | GitHub logins to request a review from when an update waits for a person, one per line. |
+| `needs-review-label` | `renovate-review/needs-review` | The label on an update that waits for a person. |
 
-The secret `claude-code-oauth-token` is the Claude Code OAuth token.
+The secret `claude-code-oauth-token` is the Claude Code OAuth token, and `approve-app-private-key` is the approver App's private key.
+
+## Verdicts and automerge
+
+| Verdict | Meaning | What happens |
+| --- | --- | --- |
+| `pass` | Safe to merge as it is, nothing to read | The approver App approves, and GitHub's auto-merge merges once `CI` passes. |
+| `review` | Safe, or safe once its `fix: auto` findings are applied, with findings to read | The PR is labelled and a review is requested. It merges when a person approves it, or after an approved autofix commit is reviewed again and passes. |
+| `hold` | Not safe as it is | As `review`; with `enforce: true` the check also fails. |
+
+The report job decides with fixed rules. A `pass` with any finding other than a `security` fix becomes `review`, so an update automerges only when there is nothing to read. A missing verdict is treated like a hold.
+
+The org ruleset keeps approvals when new commits are pushed. So when an update doesn't qualify, the report job withdraws the approver App's approval and any approval of an earlier commit, a person's included, before `CI` can pass. An approval of the current commit stays. If withdrawing fails, the job fails, and so does `CI`.
+
+An override label passes the check but never approves or withdraws anything, and a reused pass keeps its approval.
+
+### Turning on automerge
+
+1. Install the `a-homelab-renovate-approve` App on the repository. It needs only the Pull requests write permission.
+2. Give the repository access to the organization variable `RENOVATE_APPROVE_APP_CLIENT_ID` and secret `RENOVATE_APPROVE_APP_PRIVATE_KEY`, as for the Renovate App in [renovate.md](renovate.md).
+3. Turn on **Allow auto-merge** in the repository's settings, under **General**, **Pull Requests**.
+4. Pass `approve-client-id: ${{ vars.RENOVATE_APPROVE_APP_CLIENT_ID }}`, the `approve-app-private-key` secret, and `reviewers` to the review in `ci-pr.yaml`.
+5. Set `"automerge": true` in the repository's `renovate.jsonc`, with a minimum release age. [This repository's renovate.jsonc](../renovate.jsonc) shows the settings.
 
 ## Findings
 
-A finding is one breaking change, deprecation, changed default, security fix, behaviour change, or other note, tied to the file it affects. Every field is always present, and one that doesn't apply is `null`:
+A finding is one breaking change, deprecation, feature worth adopting, changed default, security fix, behaviour change, or other note, tied to the file it affects. Every field is always present, and one that doesn't apply is `null`:
 
 | Field | Meaning |
 | --- | --- |
 | `id` | `f1`, `f2`, ... in the order Claude returned them. The report job assigns them. |
-| `kind` | `breaking`, `deprecation`, `default-change`, `security`, `behaviour-change`, or `other`. |
+| `kind` | `breaking`, `deprecation`, `feature`, `default-change`, `security`, `behaviour-change`, or `other`. A `feature` is a new capability worth adopting: it replaces something the repository configures by hand, removes a workaround, or is upstream's recommended way to do something the repository already does. |
 | `title`, `detail` | A one-line summary, and free text. |
 | `dependency`, `version` | The update and the version that introduces the change. |
 | `file`, `locator` | The path from the repository root, and where in it: a YAML path such as `jobs.release.steps[0].with.app-id`, or a line. |
 | `current`, `replacement` | The exact lines in `file` today, and the exact lines they must become. |
-| `source_url` | The release note, changelog or `action.yml` at the new version that states the change. |
+| `source_url` | The release note, changelog or `action.yml` at the new version that states the change, or for a `feature` the upstream documentation that recommends it. |
 | `confidence` | `high`, `medium` or `low`. |
 | `fix` | `auto` when the [Renovate autofix](renovate-autofix.md) may apply it, otherwise `manual`. |
 | `check` | What proves a fix, such as `actionlint`, or `null`. |
@@ -117,6 +144,7 @@ Claude proposes `fix: auto`, and the report job keeps it only when `file`, `loca
 | --- | --- |
 | `fixable-count` | The number of `fix: auto` findings. `0` when the verdict is missing, reused or overridden. |
 | `findings` | The findings as a JSON array, after the report job's check. `[]` when `fixable-count` is `0` for one of those reasons. |
+| `automerge` | `true` for a reviewed or reused pass, the updates the approver App approves. |
 
 [renovate-autofix.md](renovate-autofix.md) shows how a caller passes them to autofix.
 
@@ -136,7 +164,8 @@ Claude reads text that third parties control: release notes, changelogs, and the
 - The assess job checks out the base commit, never the PR's code, and its `GITHUB_TOKEN` can only read. Claude can run `gh pr view`, `gh pr diff`, `gh release view` and `gh release list`, read files, and fetch from `raw.githubusercontent.com` and any `allowed-domains`. It can't edit files, search the web, or run any other command.
 - `allowed_bots` names only `a-homelab-renovate[bot]`. The action treats the bot as an author without write access, so it also blocks shells and package managers and reads Claude's config from the default branch.
 - Only the report job can write, and it writes one comment built from the JSON verdict with `@` escaped and code spans closed safely, so the comment can't mention anyone.
-- Claude's `fix: auto` is a proposal. The report job decides it with fixed rules, so autofix never starts on a finding that lacks a source, exact text, or an allowed path.
+- Claude's `fix: auto` and `pass` are proposals. The report job decides both with fixed rules, so autofix never starts on a finding that lacks a source, exact text, or an allowed path, and nothing automerges while a finding needs reading.
+- The approver App's token exists only in the report job, and the App can do nothing but review PRs.
 - The action and its dependencies are pinned by commit SHA.
 
 ## Cost

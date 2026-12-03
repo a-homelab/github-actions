@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-03
 ---
 
@@ -83,6 +83,14 @@ The missing approval already blocks the merge. A red check on a safe update woul
 - Whether Renovate leaves auto-merge on after autofix changes the branch is unverified; check on the first fixed PR.
 - In gitops a merge deploys, so a wrong `pass` deploys with no person involved. The review, `CI`, the release age and the rule that any finding blocks are the gates. Roll out in github-actions first, then helm-charts, then gitops.
 - Majors automerge too when the review finds nothing. If that is too loose, a preset rule can turn automerge off for majors.
+
+## Updates
+
+- 2026-12-03: accepted by Ben and built in [renovate-review.yaml](../../.github/workflows/renovate-review.yaml), with github-actions wired in [ci-pr.yaml](../../.github/workflows/ci-pr.yaml) and [renovate.jsonc](../../renovate.jsonc); not yet run on GitHub. Where the build differs from the design above:
+  - The automerge and release-age settings are in github-actions' `renovate.jsonc`, not the shared preset, so gitops and helm-charts don't change until they run the review. They move to the preset then.
+  - It also sets `minimumReleaseAgeBehaviour: timestamp-optional`. Renovate's default, `timestamp-required`, never opens an update whose datasource reports no release timestamp.
+  - When an update doesn't qualify, the report job also withdraws a person's approval of an earlier commit, not only the App's. Otherwise a newer Renovate commit could merge on an approval of different code.
+  - GitHub's auto-merge needs the repository setting **Allow auto-merge**, which is off in every a-homelab repository today.
 
 ## References
 

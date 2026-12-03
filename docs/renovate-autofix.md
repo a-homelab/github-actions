@@ -1,6 +1,6 @@
 # Renovate fix
 
-Reusable workflow that applies the [Renovate review](renovate-review.md)'s `fix: auto` findings to the Renovate PR as one commit, such as replacing an input that the new version deprecates. Claude writes the patch without any write access, a job without Claude checks it, a person approves it, and a separate job commits it as the `a-homelab-renovate-autofix` GitHub App.
+Reusable workflow that applies the [Renovate review](renovate-review.md)'s `fix: auto` findings to the Renovate PR as one commit, such as replacing an input that the new version deprecates, or adopting a new feature the way upstream's documentation recommends. Claude writes the patch without any write access, a job without Claude checks it, a person approves it, and a separate job commits it as the `a-homelab-renovate-autofix` GitHub App.
 
 The design and the decisions behind it are in [docs/design/0001-renovate-autofix.md](design/0001-renovate-autofix.md).
 
@@ -14,7 +14,7 @@ context -> agent -> verify -> approve -> publish
 - **agent** runs Claude Code with a read-only token. The base commit is checked out at the workspace root, so Claude's config comes from trusted history, and the PR head is checked out in `pr-head/`, the only place Claude can edit. Claude re-reads each finding's `source_url`, applies the replacements, and returns the ids it applied and skipped. The job uploads `git diff` of `pr-head/` as an artifact. Claude never pushes.
 - **verify** holds no token. It checks the patch against the findings and rejects it unless every rule in [What verify accepts](#what-verify-accepts) holds, applies it to the PR head, and runs the caller's `verify-run` commands. Its job summary shows the patch to approve.
 - **approve** runs in the `renovate-autofix` environment, so it starts only after a required reviewer approves the deployment. It records the approved patch in its summary.
-- **publish** applies the verified patch and creates one commit on the Renovate branch through GitHub's GraphQL `createCommitOnBranch`, with a token from the autofix App. GitHub signs the commit and names the App as its author. The commit fails if the branch moved after verify. Because an App made the commit, the PR's CI runs again, including the review.
+- **publish** applies the verified patch and creates one commit on the Renovate branch through GitHub's GraphQL `createCommitOnBranch`, with a token from the autofix App. GitHub signs the commit and names the App as its author. The commit fails if the branch moved after verify. Because an App made the commit, the PR's CI runs again, including the review, which approves the fixed commit for automerge when it now passes.
 
 ### What verify accepts
 

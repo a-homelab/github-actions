@@ -26,3 +26,5 @@ We will leave autofix's author out of `gitIgnoredAuthors` while no Renovate PR a
 ## Consequences
 
 A fixed PR keeps the version it was fixed for: if a newer release appears, Renovate does not update the PR until it is merged or closed. Ticking the rebase checkbox discards the fix, and the rebuilt branch is reviewed and fixed again. Adopting automerge means revisiting this record, with homeracker's pairing as the starting point.
+
+[Decision 0004](0004-automerge-renovate-prs-through-an-approver-app.md) keeps this outcome under automerge: GitHub's auto-merge merges a fixed PR without Renovate rebuilding the branch.

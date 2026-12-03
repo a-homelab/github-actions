@@ -32,8 +32,11 @@ jobs:
       fixable-paths: &fixable-paths |
         .github/workflows/*.yaml
         actions/*/action.yaml
+      approve-client-id: ${{ vars.RENOVATE_APPROVE_APP_CLIENT_ID }}
+      reviewers: benfuu
     secrets:
       claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      approve-app-private-key: ${{ secrets.RENOVATE_APPROVE_APP_PRIVATE_KEY }}
 
   # Not under the CI job's needs: a published fix starts a new CI run, and the
   # approval can wait for days. !cancelled() lets a fix run after a hold.

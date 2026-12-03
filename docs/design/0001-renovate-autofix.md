@@ -107,6 +107,7 @@ A person adds a `renovate-autofix` label to choose which PRs get a fix. It keeps
   - The context job skips a branch with any commit not by Renovate, not only autofix's, so autofix never stacks a commit on a person's.
   - The review's report job decides `fix` from the table's conditions and numbers the findings `f1`, `f2`, ..., so Claude's own `fix: auto` is a proposal.
   - The agent job uses claude-code-action's pattern for PR files: base commit at the root, PR head in `pr-head/`, the only path Claude can edit.
+- 2026-12-03: renamed from "Renovate fixer" to "Renovate autofix". [Design 0002](0002-renovate-automerge-and-feature-review.md) adds automerge, a non-goal here, and `feature` findings that autofix adopts.
 
 ## References
 

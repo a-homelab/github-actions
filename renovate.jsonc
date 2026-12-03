@@ -1,6 +1,19 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["local>a-homelab/renovate-config:default.jsonc"],
+  // The ruleset requires an approval, and only the Renovate review gives one,
+  // to a clean pass, so an update merges on its own only when the review finds
+  // nothing to read (docs/design/0002-renovate-automerge-and-feature-review.md).
+  // These settings move to the shared preset once every repository runs the
+  // review.
+  "automerge": true,
+  // Renovate's own security presets wait 3 days. With the strict filter,
+  // Renovate opens no branch until a release is that old.
+  "minimumReleaseAge": "3 days",
+  "internalChecksFilter": "strict",
+  // Not every datasource reports a release timestamp, and the default,
+  // timestamp-required, would hold those updates back for good.
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
   "packageRules": [
     {
       // The aquasecurity organization has a GitHub IP allow list, so every
