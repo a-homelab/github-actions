@@ -99,6 +99,15 @@ A person adds a `renovate-fix` label to choose which PRs get a fix. It keeps the
 - Workflows write lets the fixer App change any workflow in github-actions, where most fixes are workflow inputs. The verify job admits only the lines a finding names, and the approval shows the patch first. Each later repository gets only the permissions its fixes need.
 - Rollout: github-actions, then helm-charts, then gitops, whose allowlist and checks need the most care.
 
+## Updates
+
+- 2026-12-03: built in [renovate-review.yaml](../../.github/workflows/renovate-review.yaml) and [renovate-fix.yaml](../../.github/workflows/renovate-fix.yaml), documented in [renovate-fix.md](../renovate-fix.md); not yet run end to end. Where the build differs from the design above:
+  - Publish creates the commit through GraphQL `createCommitOnBranch` rather than a git push. GitHub signs it and names the App as author, so the App's own identity still marks the branch as modified for Renovate, and `expectedHeadOid` refuses the commit if the branch moved after verify.
+  - Verify runs the caller's `verify-run` commands, not each finding's `check`. `check` is Claude's free text, and running it would execute text derived from release notes; the comment and the approval show it instead.
+  - The context job skips a branch with any commit not by Renovate, not only the fixer's, so the fixer never stacks a commit on a person's.
+  - The review's report job decides `fix` from the table's conditions and numbers the findings `f1`, `f2`, ..., so Claude's own `fix: auto` is a proposal.
+  - The agent job uses claude-code-action's pattern for PR files: base commit at the root, PR head in `pr-head/`, the only path Claude can edit.
+
 ## References
 
 - [R1] Renovate, [Updating and rebasing branches](https://github.com/renovatebot/renovate/blob/main/docs/usage/updating-rebasing.md).

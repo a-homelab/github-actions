@@ -29,8 +29,31 @@ jobs:
     uses: ./.github/workflows/renovate-review.yaml
     with:
       enforce: false
+      fixable-paths: &fixable-paths |
+        .github/workflows/*.yaml
+        actions/*/action.yaml
     secrets:
       claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+  # Not under the CI job's needs: a published fix starts a new CI run, and the
+  # approval can wait for days. !cancelled() lets a fix run after a hold.
+  renovate-fix:
+    needs:
+      - renovate-review
+    if: ${{ !cancelled() && fromJSON(needs.renovate-review.outputs.fixable-count || '0') > 0 }}
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/renovate-fix.yaml
+    with:
+      findings: ${{ needs.renovate-review.outputs.findings }}
+      client-id: ${{ vars.RENOVATE_FIXER_APP_CLIENT_ID }}
+      fixable-paths: *fixable-paths
+      verify-run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+    secrets:
+      claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      app-private-key: ${{ secrets.RENOVATE_FIXER_APP_PRIVATE_KEY }}
 
   ci:
     name: CI
