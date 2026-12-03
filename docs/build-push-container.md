@@ -35,7 +35,7 @@ A ghcr package pushed this way is linked to the repository that pushed it and is
 
 ## Private repositories
 
-`secrets.RELEASE_BOT_APP_ID` and `secrets.RELEASE_BOT_PRIVATE_KEY` are optional. Supply them (usually with `secrets: inherit`) only when the checkout or the build needs a private repository the caller's `GITHUB_TOKEN` cannot read: a private submodule, or a Dockerfile that clones a sibling repository with the `github_token` build secret. Without them, `GITHUB_TOKEN` is used throughout.
+`secrets.RELEASE_BOT_CLIENT_ID` and `secrets.RELEASE_BOT_PRIVATE_KEY` are optional. Supply them (usually with `secrets: inherit`) only when the checkout or the build needs a private repository the caller's `GITHUB_TOKEN` cannot read: a private submodule, or a Dockerfile that clones a sibling repository with the `github_token` build secret. Without them, `GITHUB_TOKEN` is used throughout.
 
 ## Runners
 
@@ -116,7 +116,7 @@ The id `github_token` is reserved: the workflow always supplies it, as the relea
 
 | Secret | Description |
 |--------|-------------|
-| `RELEASE_BOT_APP_ID` | Optional release-bot App ID; see [Private repositories](#private-repositories) |
+| `RELEASE_BOT_CLIENT_ID` | Optional release-bot App client ID; see [Private repositories](#private-repositories) |
 | `RELEASE_BOT_PRIVATE_KEY` | Optional release-bot App private key |
 | `build-secrets` | BuildKit secrets, one `id=value` per line; see [Build secrets](#build-secrets) |
 

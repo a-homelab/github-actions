@@ -31,7 +31,7 @@ on:
         type: string
 
     secrets:
-      CARGO_REGISTRY_GITHUB_APP_ID:
+      CARGO_REGISTRY_GITHUB_CLIENT_ID:
         required: false
 
       CARGO_REGISTRY_GITHUB_APP_PRIVATE_KEY:
@@ -51,7 +51,7 @@ jobs:
           cache-shared-key: ${{ inputs.cache-shared-key }}
           cache-key: ${{ inputs.cache-key }}
           cargo-registry-use-custom-github-auth: ${{ inputs.cargo-registry-use-custom-github-auth }}
-          cargo-registry-github-app-id: ${{ secrets.CARGO_REGISTRY_GITHUB_APP_ID }}
+          cargo-registry-github-client-id: ${{ secrets.CARGO_REGISTRY_GITHUB_CLIENT_ID }}
           cargo-registry-github-app-private-key: ${{ secrets.CARGO_REGISTRY_GITHUB_APP_PRIVATE_KEY }}
           cargo-registry-github-app-owner: ${{ inputs.cargo-registry-github-app-owner }}
 

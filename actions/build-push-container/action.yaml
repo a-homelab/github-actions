@@ -99,15 +99,15 @@ inputs:
     default: "true"
     required: false
 
-  release-bot-github-app-id:
+  release-bot-github-client-id:
     description: |
-      Optional release bot Github App ID. Supply it only when the build must
+      Optional release bot Github App client ID. Supply it only when the build must
       reach private repos the caller's GITHUB_TOKEN cannot see. When unset,
       `github-token` is used for the `github_token` build secret instead.
     required: false
 
   release-bot-github-app-private-key:
-    description: Optional release bot Github App private key. See `release-bot-github-app-id`.
+    description: Optional release bot Github App private key. See `release-bot-github-client-id`.
     required: false
 
   github-token:
@@ -148,11 +148,11 @@ runs:
   using: composite
   steps:
     - name: Create Github App token
-      if: inputs.release-bot-github-app-id != ''
+      if: inputs.release-bot-github-client-id != ''
       uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
       id: app-token
       with:
-        app-id: ${{ inputs.release-bot-github-app-id }}
+        client-id: ${{ inputs.release-bot-github-client-id }}
         private-key: ${{ inputs.release-bot-github-app-private-key }}
         owner: ${{ github.repository_owner }}
 

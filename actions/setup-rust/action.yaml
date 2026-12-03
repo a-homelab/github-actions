@@ -15,8 +15,8 @@ inputs:
     default: "false"
     required: false
 
-  cargo-registry-github-app-id:
-    description: Github App id used for cargo registry authentication.
+  cargo-registry-github-client-id:
+    description: Github App client ID used for cargo registry authentication.
     required: false
 
   cargo-registry-github-app-private-key:
@@ -57,7 +57,7 @@ runs:
       id: app-token
       uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
       with:
-        app-id: ${{ inputs.cargo-registry-github-app-id }}
+        client-id: ${{ inputs.cargo-registry-github-client-id }}
         private-key: ${{ inputs.cargo-registry-github-app-private-key }}
         owner: ${{ inputs.cargo-registry-github-app-owner }}
 

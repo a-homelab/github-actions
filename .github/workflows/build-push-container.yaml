@@ -159,8 +159,8 @@ on:
       # repos the caller's GITHUB_TOKEN cannot: private submodules, or a
       # Dockerfile consuming the `github_token` build secret. Omit them and
       # the workflow falls back to the caller's GITHUB_TOKEN throughout.
-      RELEASE_BOT_APP_ID:
-        description: Release bot Github App ID
+      RELEASE_BOT_CLIENT_ID:
+        description: Release bot Github App client ID
         required: false
       RELEASE_BOT_PRIVATE_KEY:
         description: Release bot Github App private key
@@ -262,7 +262,7 @@ jobs:
       image-ref: ${{ steps.build-push.outputs.image-ref }}
     env:
       # secrets.* is not available in a step-level if:, so hoist the test here.
-      HAS_APP_TOKEN: ${{ secrets.RELEASE_BOT_APP_ID != '' }}
+      HAS_APP_TOKEN: ${{ secrets.RELEASE_BOT_CLIENT_ID != '' }}
     steps:
       # Optional. A release-bot App token is only needed to reach private
       # repos the caller's GITHUB_TOKEN cannot see (private submodules, or a
@@ -273,7 +273,7 @@ jobs:
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
         id: app-token
         with:
-          app-id: ${{ secrets.RELEASE_BOT_APP_ID }}
+          client-id: ${{ secrets.RELEASE_BOT_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
 
@@ -303,7 +303,7 @@ jobs:
           cache-to: ${{ inputs.cache-to }}
           scan: ${{ inputs.scan }}
           build-secrets: ${{ secrets.build-secrets }}
-          release-bot-github-app-id: ${{ secrets.RELEASE_BOT_APP_ID }}
+          release-bot-github-client-id: ${{ secrets.RELEASE_BOT_CLIENT_ID }}
           release-bot-github-app-private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
