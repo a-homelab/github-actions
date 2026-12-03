@@ -136,4 +136,4 @@ The secret `app-private-key` is the App's private key, `secrets.RENOVATE_APP_PRI
 
 ## Updating Renovate
 
-The workflow pins the Renovate image in `RENOVATE_VERSION`, and the actions by commit SHA. Renovate opens PRs for both in this repository: the `# renovate:` comment before `RENOVATE_VERSION` is matched by the `customManagers:githubActionsVersions` preset that renovate-config extends.
+The workflow pins the Renovate image by tag and digest in the `renovate-image` input of `renovatebot/github-action`, and the actions by commit SHA. Renovate's github-actions manager reads the version and digest from that input, so Renovate opens PRs for both in this repository. Keep the image in `renovate-image` as a literal: `renovate-version` takes a version without a digest, and an expression in either input can't be updated.

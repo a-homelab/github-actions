@@ -43,8 +43,6 @@ on:
 permissions: {}
 
 env:
-  # renovate: datasource=docker depName=ghcr.io/renovatebot/renovate
-  RENOVATE_VERSION: 45.12.1
   # Renovate's default repository cache location inside its container. The
   # action mounts /tmp from the runner, so the same path works on both sides.
   CACHE_DIR: /tmp/renovate/cache/renovate/repository
@@ -144,7 +142,11 @@ jobs:
         uses: renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5 # v48.0.1
         with:
           token: ${{ steps.app-token.outputs.token }}
-          renovate-version: ${{ env.RENOVATE_VERSION }}
+          # The full image, tag and digest. The action uses a renovate-image
+          # with a tag as it is, and Renovate's github-actions manager reads the
+          # version and digest from it and updates both. renovate-version takes
+          # a version only, and an expression in either can't be updated.
+          renovate-image: ghcr.io/renovatebot/renovate:45.12.1@sha256:2b85a6298319d2e1261293e00cec9009cbf47915f69828219e7c87c1b861f8ce
         env:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           # Every repository carries its own renovate.jsonc, so a repository

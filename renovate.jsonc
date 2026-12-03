@@ -1,4 +1,17 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>a-homelab/renovate-config:default.jsonc"]
+  "extends": ["local>a-homelab/renovate-config:default.jsonc"],
+  "packageRules": [
+    {
+      // The aquasecurity organization has a GitHub IP allow list, so every
+      // GitHub API lookup from a GitHub-hosted runner is refused. git-tags
+      // reads the tags with an anonymous `git ls-remote`, which the allow
+      // list doesn't block.
+      "description": "Look up trivy-action through git, not the GitHub API",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["aquasecurity/trivy-action"],
+      "overrideDatasource": "git-tags",
+      "overridePackageName": "https://github.com/aquasecurity/trivy-action"
+    }
+  ]
 }
