@@ -8,7 +8,7 @@ name: Renovate review
 #   context  -> fingerprint the diff; reuse an earlier pass for the same change
 #   assess   -> Claude, read-only, returns a JSON verdict
 #   report   -> deterministic: checks each finding's `fix`; comment, step
-#               summary, pass or fail, and the outputs renovate-fix.yaml reads
+#               summary, pass or fail, and the outputs renovate-autofix.yaml reads
 #
 # Claude reads third-party text (release notes, the PR body), so the job that
 # runs it holds no token that can write and has no shell beyond a few read-only
@@ -56,7 +56,7 @@ on:
         default: renovate-review/override
       fixable-paths:
         description: >-
-          Files the Renovate fixer may change, one glob per line (`*` stays within
+          Files the Renovate autofix may change, one glob per line (`*` stays within
           a directory, `**` crosses directories). A finding outside them is never
           `fix: auto`. Empty makes every finding manual.
         required: false
@@ -69,7 +69,7 @@ on:
     outputs:
       fixable-count:
         description: >-
-          Number of `fix: auto` findings, for a renovate-fix.yaml caller. 0 when the
+          Number of `fix: auto` findings, for a renovate-autofix.yaml caller. 0 when the
           verdict is missing, reused or overridden.
         value: ${{ jobs.report.outputs.fixable-count }}
       findings:
@@ -279,7 +279,7 @@ jobs:
       findings: ${{ steps.findings.outputs.findings }}
     steps:
       # Claude's `fix` is a claim, not a decision: a finding stays `auto` only
-      # when it meets every condition the fixer relies on, so a missing field
+      # when it meets every condition autofix relies on, so a missing field
       # or a path outside fixable-paths can never start a fix. Runs before the
       # report, which can fail the job, so the outputs are always set.
       - name: Check the findings
@@ -297,7 +297,7 @@ jobs:
             exit 0
           fi
 
-          # Globs as in renovate-fix.yaml's verify job: `*` and `?` stay within
+          # Globs as in renovate-autofix.yaml's verify job: `*` and `?` stay within
           # a directory, `**` crosses directories, `**/` also matches none.
           jq -c --arg paths "$FIXABLE_PATHS" '
             def esc: gsub("(?<c>[.+^$(){}|\\[\\]\\\\])"; "\\\(.c)");

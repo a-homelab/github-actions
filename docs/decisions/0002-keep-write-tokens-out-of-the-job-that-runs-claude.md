@@ -7,7 +7,7 @@ date: 2026-12-03
 
 ## Context
 
-The [Renovate fixer](../design/0001-renovate-fixer.md) has Claude read third-party text (release notes, changelogs, the PR body) and produce code changes that must end up as a commit on a Renovate branch ([0001](0001-land-renovate-fixes-on-the-renovate-pr.md)).
+The [Renovate autofix](../design/0001-renovate-autofix.md) has Claude read third-party text (release notes, changelogs, the PR body) and produce code changes that must end up as a commit on a Renovate branch ([0001](0001-land-renovate-fixes-on-the-renovate-pr.md)).
 
 - Meta's Agents Rule of Two: agents "must satisfy no more than two" of processing untrustworthy inputs, access to sensitive systems or private data, and changing state or communicating externally, and otherwise need "human-in-the-loop approval or another reliable means of validation" ([Meta AI, 2025-10-31](https://ai.meta.com/blog/practical-ai-agent-security/)).
 - Microsoft's analysis of anthropics/claude-code-action, in which the agent read the workflow's `ANTHROPIC_API_KEY` from `/proc/self/environ`: "An AI-powered workflow should never hold all three" of those capabilities, and "Scope every token to the minimum permissions the workflow needs" ([Microsoft Security, 2026-06-05](https://www.microsoft.com/en-us/security/blog/2026/06/05/securing-ci-cd-in-agentic-world-claude-code-github-action-case)).
@@ -26,4 +26,4 @@ We will run Claude only in jobs whose tokens can read, and have a job that never
 
 ## Consequences
 
-The fixer is four jobs (agent, verify, approve, publish) instead of one, with one approval click per fix. Each repository needs a verify allowlist and per-finding checks, kept current as its layout changes. The publishing App, `a-homelab-renovate-fixer`, has Contents and Workflows write and is installed on github-actions only to start, so its commit starts CI and can fix workflow inputs.
+Autofix is four jobs (agent, verify, approve, publish) instead of one, with one approval click per fix. Each repository needs a verify allowlist and per-finding checks, kept current as its layout changes. The publishing App, `a-homelab-renovate-autofix`, has Contents and Workflows write and is installed on github-actions only to start, so its commit starts CI and can fix workflow inputs.
