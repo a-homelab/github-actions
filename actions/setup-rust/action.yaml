@@ -38,19 +38,19 @@ runs:
         cache: "false"
 
     - name: Setup sccache
-      uses: mozilla-actions/sccache-action@v0.0.5
+      uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       env:
         SCCACHE_GHA_ENABLED: "true"
         RUSTC_WRAPPER: "sccache"
 
     - name: Cache toolchain and dependencies
-      uses: Swatinem/rust-cache@v2
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       with:
         shared-key: ${{ inputs.cache-shared-key }}
         key: ${{ inputs.cache-key }}
 
     - name: Install cargo-binstall
-      uses: cargo-bins/cargo-binstall@main
+      uses: cargo-bins/cargo-binstall@eb767c8a6ccf6052ec83385229987e60bebb27cd # main
 
     - name: Generate Github App token
       if: inputs.cargo-registry-use-custom-github-auth == 'true'

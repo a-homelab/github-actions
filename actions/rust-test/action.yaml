@@ -27,10 +27,10 @@ runs:
         rustup component add llvm-tools-preview
 
     - name: Install cargo-llvm-cov
-      uses: taiki-e/install-action@cargo-llvm-cov
+      uses: taiki-e/install-action@59f78d6e4bb45ff2013db8454f79159add8b0030 # cargo-llvm-cov
 
     - name: Install cargo-nextest
-      uses: taiki-e/install-action@nextest
+      uses: taiki-e/install-action@6e06ae492485e6fb46d19b2658b80975e90a0b9e # nextest
 
     - name: Run tests and collect coverage
       shell: bash

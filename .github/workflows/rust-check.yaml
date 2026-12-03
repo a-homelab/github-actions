@@ -70,7 +70,7 @@ jobs:
         uses: a-homelab/github-actions/actions/setup-rust@main
 
       - name: Install cross
-        uses: taiki-e/install-action@cargo-audit
+        uses: taiki-e/install-action@845be2b000116fd92132d5d2e1d6f046b57e0261 # cargo-audit
 
       - name: Run cargo audit
         run: |-
