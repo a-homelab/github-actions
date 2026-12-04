@@ -1,6 +1,24 @@
-# Build and Push Container
+# Build and push container
 
-Reusable workflow and composite action for building single- or multi-platform Docker images on GitHub-hosted runners and pushing them to ghcr, ECR, or both.
+Reusable workflow and composite action for building single- or multi-platform Docker images on GitHub-hosted runners and pushing them to ghcr, ECR, or both. The composite action is documented in [Composite actions](actions.md#build-push-container).
+
+## Usage
+
+A job that builds the repository's `Dockerfile` for amd64 and pushes it to ghcr:
+
+```yaml
+jobs:
+  build:
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: a-homelab/github-actions/.github/workflows/build-push-container.yaml@main
+    with:
+      service-name: example
+```
+
+The caller must grant all three permissions, even for a ghcr-only build; see [Registries and permissions](#registries-and-permissions).
 
 ## Architecture
 
@@ -105,7 +123,7 @@ The id `github_token` is reserved: the workflow always supplies it, as the relea
 | `tags` | Custom image tags, one per line | |
 | `submodules` | Check out submodules | `false` |
 | `lfs` | Download Git LFS files in the checkout | `false` |
-| `cache` | Export and import the layer cache via the Actions cache | `false` |
+| `cache` | Export and import the layer cache through the Actions cache | `false` |
 | `cache-from` | Additional cache sources | |
 | `cache-to` | Additional cache destinations | |
 | `scan` | Trivy scan of each pushed platform image, by digest | `true` |
@@ -130,3 +148,7 @@ The id `github_token` is reserved: the workflow always supplies it, as the relea
 | `image-with-sha` | `<repository>:<ref>-<short-sha>` |
 | `digest` | Digest of the last matrix leg's platform manifest |
 | `image-ref` | `<repository>@<digest>` |
+
+## Related topics
+
+- [Composite actions](actions.md): `build-push-container`, `compute-image-tags`, `filter-matrix`, and `login-ecr`, which this workflow uses.

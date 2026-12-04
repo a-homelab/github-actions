@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Reusable GitHub workflows and composite actions that other a-homelab repositories call at `@main`, so a merged change reaches every caller on its next run. Each reusable workflow is documented in `docs/<name>.md`; planned work is in `docs/design/` and the decisions behind it in `docs/decisions/`. Before changing any Renovate workflow, read [docs/architecture/renovate.md](docs/architecture/renovate.md): it shows how the Renovate run, review, and autofix fit together, and the invariants they keep.
+Reusable GitHub workflows and composite actions that other a-homelab repositories call at `@main`, so a merged change reaches every caller on its next run. The [README](README.md) is the human entry point. Each reusable workflow has a reference page, `docs/<name>.md`, and the composite actions share `docs/actions.md`; how-to guides are in `docs/how-to/`, planned work in `docs/design/`, and the decisions behind it in `docs/decisions/`. Before changing any Renovate workflow, read [docs/architecture/renovate.md](docs/architecture/renovate.md): it shows how the Renovate run, review, and autofix fit together, and the invariants they keep.
 
 ## Commands
 
@@ -14,6 +14,7 @@ Run these on every workflow or action you change before handing over:
 ## Conventions
 
 - Commit subjects follow Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor!:` with a `BREAKING CHANGE:` footer when a caller must change). Commit on `main`; Ben pushes.
+- A change to a workflow's or action's inputs, outputs, secrets or permissions updates its reference page, and the README table when its purpose changes, in the same commit. Reference pages share one shape: Usage, Inputs, Secrets, Outputs, Permissions, How it works.
 - Pin every third-party action by commit SHA with the version as a comment (`uses: owner/action@<sha> # v1.2.3`). Our own actions and workflows are referenced at `@main` and the shared Renovate preset leaves them alone.
 - A reusable workflow's `workflow_call` inputs can't be enums; validate a string input that takes fixed values in the job's first step, as `renovate.yaml` does.
 - Authenticate GitHub Apps by client ID (`client-id:`), never `app-id:`, which create-github-app-token v3 deprecates.
@@ -31,4 +32,8 @@ Run these on every workflow or action you change before handing over:
 ## Boundaries
 
 - Never push, merge PRs, or change org settings (rulesets, secrets, Apps) without Ben asking.
+
+## Contributing
+
 - Use the `Assisted-by:` trailer from Ben's global policy; never `Co-Authored-By` or `Signed-off-by`.
+- This repository is public. Commits, PRs, issues and comments carry no session history, discarded alternatives, links to private repositories' files, or names of private systems beyond what the docs already show.
