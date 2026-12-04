@@ -120,6 +120,7 @@ context -> agent -> verify -> detect -> publish                      (no person 
 - Never Renovate's config (`renovate.json*`, `.renovaterc*`, `.github/renovate.json*`), the review and autofix wiring (`renovate-review.yaml`, `renovate-autofix.yaml`, `ci-pr.yaml`, `.github/renovate-review.md`), agent config (`.claude/`, `CLAUDE.md`, `AGENTS.md`, `.mcp.json`), `CODEOWNERS`, `.gitattributes` or `.gitmodules`.
 - Every removed line is a line of a finding's `current` for that file, and every added line is a line of its `replacement`, compared without surrounding whitespace.
 - No changed line pins a version: a `uses:`, `image:`, `tag:`, `digest:`, `version:`, `appVersion:`, `targetRevision:` or `renovate-image:` key, or an `@sha256:` digest.
+- Every finding the agent reports as applied shows up in the patch: each `replacement` line that isn't already in `current` is an added line. An agent that claims a fix it didn't make fails the job instead of passing with the fix missing.
 - The patch applies to the PR head.
 
 A patch that breaks any rule fails the job with one error per problem, and nothing is committed.

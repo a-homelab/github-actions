@@ -242,7 +242,9 @@ jobs:
             For each finding:
             1. Read its `source_url` yourself. For a github.com release page, use `gh release view <tag> --repo <owner>/<repo>`; otherwise fetch it from raw.githubusercontent.com. Skip the finding unless the source states the change and its replacement, or, for a `feature`, documents the setting and recommends it for this use.
             2. Find the `current` lines in `pr-head/<file>` at the `locator`. Skip the finding if they are not there exactly.
-            3. Replace exactly those lines with the `replacement` lines.
+            3. Replace exactly those lines with the `replacement` lines, editing `pr-head/<file>`. The same path at the working directory's root is the base commit; edits there are refused.
+
+            Report a finding as applied only after its edit succeeded. If an edit is refused or fails, report the finding in `skipped` with the reason.
 
             Change nothing else: no other lines or files, no formatting, comments, or version pins. A later check rejects the whole patch if any changed line is not part of a finding's `current` or `replacement`, so never fix anything beyond the findings, even something you notice on the way.
 
@@ -444,7 +446,13 @@ jobs:
           summary = open(os.environ["GITHUB_STEP_SUMMARY"], "a")
           output = open(os.environ["GITHUB_OUTPUT"], "a")
 
+          # The agent's report is a claim. A finding it says it applied must
+          # show up in the patch as that finding's replacement, or the run
+          # fails, rather than passing with a fix silently missing.
+          claimed = [f for f in findings if f["id"] in set(result.get("applied", []))]
           if not patch_text.strip():
+              if claimed:
+                  fail([f"the agent reported {f['id']} applied, but its patch is empty" for f in claimed])
               print("The agent changed nothing.", file=summary)
               print("has-patch=false", file=output)
               sys.exit(0)
@@ -477,6 +485,12 @@ jobs:
               for line in removed + added:
                   if PIN.search(line):
                       errors.append(f"{path}: changes a version pin: {line!r}")
+          added_by_file = {path: {l.strip() for l in added} for path, (_, added) in files.items()}
+          for f in claimed:
+              current = {l.strip() for l in (f["current"] or "").split("\n")}
+              wanted = {l.strip() for l in (f["replacement"] or "").split("\n") if l.strip()} - current
+              if not wanted <= added_by_file.get(f["file"], set()):
+                  errors.append(f"the agent reported {f['id']} applied, but the patch doesn't add its replacement in {f['file']}")
           if errors:
               fail(errors)
 
