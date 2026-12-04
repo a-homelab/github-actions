@@ -146,7 +146,7 @@ jobs:
           # with a tag as it is, and Renovate's github-actions manager reads the
           # version and digest from it and updates both. renovate-version takes
           # a version only, and an expression in either can't be updated.
-          renovate-image: ghcr.io/renovatebot/renovate:45.14.1@sha256:31c4c39e707401b3ae8ac0e895040f551bb986c142221de2c472f891a95ce7a7
+          renovate-image: ghcr.io/renovatebot/renovate:45.15.1@sha256:0d37a781904ab1b7823111381afae912a12b669ea88ef7f63cd52fceb032158e
         env:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           # Every repository carries its own renovate.jsonc, so a repository
