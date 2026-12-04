@@ -402,7 +402,7 @@ jobs:
       # qualifying, this withdraws the App's approval and any person's approval
       # of an earlier commit, so a new commit can't merge on an approval of
       # different code; an approval of the current commit stays. It runs before
-      # the CI gate can pass, and a failed call fails the job, and with it CI.
+      # the required-checks gate can pass, and a failed call fails the job, and with it the gate.
       - name: Approve or withdraw approvals
         if: steps.app.outcome == 'success'
         env:

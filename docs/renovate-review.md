@@ -6,10 +6,10 @@ To add it to a repository, follow [Add Renovate to a repository](how-to/add-reno
 
 ## Usage
 
-The review runs as a job in the repository's `ci-pr.yaml`, which ends in the `CI` gate job the org ruleset requires:
+The review runs as a job in the repository's `ci-pr.yaml`, which ends in the `Required checks passed` gate job the org ruleset requires:
 
 ```yaml
-name: CI (pull request)
+name: CI (PR)
 
 on:
   pull_request:
@@ -40,8 +40,8 @@ jobs:
       claude-code-oauth-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       app-private-key: ${{ secrets.RENOVATE_REVIEW_APP_PRIVATE_KEY }}
 
-  ci:
-    name: CI
+  required-checks-passed:
+    name: Required checks passed
     needs:
       - renovate-review
     if: always()
@@ -55,7 +55,7 @@ jobs:
           jobs: ${{ toJSON(needs) }}
 ```
 
-Keep the Renovate condition on the job, not on the workflow's triggers. On other PRs the job is skipped by its `if:`, and `allowed-skips` lets `CI` pass; a workflow skipped by a path or branch filter would leave its checks pending and block every other PR. `edited` stays out of the triggers because Renovate rewrites its PR body on every run. [This repository's ci-pr.yaml](../.github/workflows/ci-pr.yaml) also wires in autofix.
+Keep the Renovate condition on the job, not on the workflow's triggers. On other PRs the job is skipped by its `if:`, and `allowed-skips` lets `Required checks passed` pass; a workflow skipped by a path or branch filter would leave its checks pending and block every other PR. `edited` stays out of the triggers because Renovate rewrites its PR body on every run. [This repository's ci-pr.yaml](../.github/workflows/ci-pr.yaml) also wires in autofix.
 
 ## Inputs
 
@@ -119,13 +119,13 @@ It then checks how the repository uses each dependency. It compares every values
 
 | Verdict | Meaning | What happens |
 | --- | --- | --- |
-| `pass` | Safe to merge as it is, nothing to read | The review App approves. Where the repository's `renovate.jsonc` sets `automerge`, GitHub's auto-merge merges once `CI` passes; otherwise a person merges it. |
+| `pass` | Safe to merge as it is, nothing to read | The review App approves. Where the repository's `renovate.jsonc` sets `automerge`, GitHub's auto-merge merges once `Required checks passed` passes; otherwise a person merges it. |
 | `review` | Safe, or safe once its `fix: auto` findings are applied, with findings to read | The PR is labelled and a review is requested. It merges when a person approves it, or after an autofix commit is reviewed again and passes. |
 | `hold` | Not safe as it is | As `review`; with `enforce: true`, the check also fails. |
 
 A `pass` with any finding other than a `security` fix becomes `review`, so an update automerges only when there's nothing to read. A missing verdict is treated as a `hold`.
 
-The org ruleset keeps approvals when new commits are pushed. So when an update doesn't qualify, the `report` job withdraws the review App's approval and any approval of an earlier commit, a person's included, before `CI` can pass. An approval of the current commit stays. If withdrawing fails, the job fails, and so does `CI`. An override label passes the check but never approves or withdraws anything.
+The org ruleset keeps approvals when new commits are pushed. So when an update doesn't qualify, the `report` job withdraws the review App's approval and any approval of an earlier commit, a person's included, before `Required checks passed` can pass. An approval of the current commit stays. If withdrawing fails, the job fails, and so does `Required checks passed`. An override label passes the check but never approves or withdraws anything.
 
 ## Findings
 

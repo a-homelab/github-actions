@@ -31,9 +31,9 @@ If Renovate pushed to the PR after the fix was prepared, autofix replies that no
 
 ## Merge the update as it is
 
-To merge after reading the review, approve the PR. With auto-merge on, it merges once `CI` passes.
+To merge after reading the review, approve the PR. With auto-merge on, it merges once `Required checks passed` passes.
 
-If the review is held and `enforce` is `true`, the `CI` check fails, so an approval isn't enough. To merge anyway, follow these steps:
+If the review is held and `enforce` is `true`, the `Required checks passed` check fails, so an approval isn't enough. To merge anyway, follow these steps:
 
 1. Add the `renovate-review/override` label to the PR.
 2. Re-run the failed workflow. The review reads the labels at run time, so the re-run passes without calling Claude.

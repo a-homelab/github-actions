@@ -18,7 +18,7 @@ Run these on every workflow or action you change before handing over:
 - Pin every third-party action by commit SHA with the version as a comment (`uses: owner/action@<sha> # v1.2.3`). Our own actions and workflows are referenced at `@main` and the shared Renovate preset leaves them alone.
 - A reusable workflow's `workflow_call` inputs can't be enums; validate a string input that takes fixed values in the job's first step, as `renovate.yaml` does.
 - Authenticate GitHub Apps by client ID (`client-id:`), never `app-id:`, which create-github-app-token v3 deprecates.
-- `ci-pr.yaml` ends in a gate job named `CI` (re-actors/alls-green). The org ruleset `default` requires that exact name from GitHub Actions in every repository, so never rename it; a job that can be skipped goes in `allowed-skips`. A future `ci-main.yaml` gate needs a different name.
+- Pull request CI is `ci-pr.yaml`, workflow name `CI (PR)`; CI on pushes to `main` is `ci-main.yaml`, workflow name `CI (Main)`. `ci-pr.yaml` ends in the gate job `required-checks-passed`, named `Required checks passed` (re-actors/alls-green). The org ruleset `default` requires that exact name from GitHub Actions in every repository, so never rename it, and never give another job that name; a job that can be skipped goes in `allowed-skips`. A `ci-main.yaml` gate gets a different name, `Main checks passed`, which nothing requires ([decision 0008](docs/decisions/0008-name-the-required-check-required-checks-passed.md)).
 
 ## Gotchas
 

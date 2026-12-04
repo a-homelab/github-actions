@@ -114,7 +114,7 @@ Each identity can do only what its job needs, and only jobs that never run Claud
 
 The review App needs Contents write because an App's approval doesn't count toward a required review without it, as community testing found ([design 0002](../design/0002-renovate-automerge-and-feature-review.md#updates)). The `report` job's token asks only for Pull requests write, and the first automerge, PR #7, showed that approval counts.
 
-The org ruleset `default` decides when anything can merge into a default branch: one approving review, the `CI` check, squash merges only, and a linear history. Approvals stay valid after new pushes, and branches don't have to be up to date. Organization admins can bypass it.
+The org ruleset `default` decides when anything can merge into a default branch: one approving review, the `Required checks passed` check, squash merges only, and a linear history. Approvals stay valid after new pushes, and branches don't have to be up to date. Organization admins can bypass it.
 
 ## Lifecycle of an update
 
@@ -146,7 +146,7 @@ sequenceDiagram
 3. The CI caller calls the review. Its `assess` job asks Claude to review the diff, the notes of every release the update spans, and how the repository uses each dependency. Claude can only read, and returns a `pass` verdict with no findings.
 4. The `report` job approves the pull request as the review App.
 5. The `report` job posts or updates the review comment.
-6. The `CI` gate job passes, because the review passed. With one approval and a passing `CI` check, the ruleset is satisfied, and auto-merge squash-merges the pull request as the Renovate App.
+6. The `Required checks passed` gate job passes, because the review passed. With one approval and a passing `Required checks passed` check, the ruleset is satisfied, and auto-merge squash-merges the pull request as the Renovate App.
 7. Renovate's next scheduled run updates the Dependency Dashboard. Renovate doesn't run on merges.
 
 Renovate opens a branch only for releases at least 3 days old (`minimumReleaseAge` with `internalChecksFilter: strict`). A release without a timestamp counts as old enough (`minimumReleaseAgeBehaviour: timestamp-optional`). These settings live in this repository's `renovate.jsonc`, not the shared preset, until other repositories run the review.
@@ -334,7 +334,7 @@ The diagram shows these transitions:
 | Renovate rebases without changing the diff | The review reuses the earlier `pass` and keeps the approval; no Claude session | review `context` |
 | Renovate pushes a different change to an approved PR | The new run withdraws the App's approval, and a person's approval of the older commit, unless the new commit passes | review `report` |
 | The review returns no verdict (usage limit, expired token) | Treated as a hold: approvals withdrawn, PR flagged; the check fails only with `enforce: true` | review `report` |
-| Withdrawing an approval fails | The `report` job fails, so `CI` fails and nothing merges | review `report` |
+| Withdrawing an approval fails | The `report` job fails, so `Required checks passed` fails and nothing merges | review `report` |
 | Ben adds `renovate-review/override` | The check passes without Claude; nothing is approved or withdrawn, so Ben approves to merge | review `context` |
 | Claude says `pass` but lists a deprecation | The verdict becomes `review` | review `report` |
 | The release-age wait drops updates from a grouped branch | The commit carries only the old-enough updates, but the PR description can still list all of them (PR #7); the review reads the diff, not the description | Renovate |
@@ -346,14 +346,14 @@ The diagram shows these transitions:
 | The branch moves between `verify` and `publish` | `createCommitOnBranch` refuses the commit because of `expectedHeadOid` | autofix `publish` |
 | Someone without write access comments `/autofix apply` | A member or collaborator without write access gets a reply; anyone else never starts a runner | command caller, autofix `command` |
 | A new push arrives while Claude is still working | The newer run cancels the older `assess` or `agent` job for that PR | concurrency groups |
-| A held update is fine as it is | A person approves the PR; auto-merge merges it once `CI` passes | GitHub |
+| A held update is fine as it is | A person approves the PR; auto-merge merges it once `Required checks passed` passes | GitHub |
 
 ## Invariants
 
 - No job that runs Claude (`assess`, `agent`, `detect`) holds a token that can write, and Claude has no shell beyond read-only `gh` commands.
 - Only fixed rules approve or commit. Claude's `fix: auto` and `pass` are proposals that the `report` and `verify` steps check.
 - Nothing from a patch that needs a person reaches a branch, so nothing from it runs in CI, before someone with write access approves it.
-- The `CI` gate never waits for autofix, so a fix waiting for approval never holds the required check open.
+- The `Required checks passed` gate never waits for autofix, so a fix waiting for approval never holds the required check open.
 - Autofix never changes Renovate's config, the review and autofix wiring, agent config, or a version pin.
 - A repository without the review App never gets an approval from it, so its Renovate PRs never automerge.
 - A repository whose `renovate.jsonc` doesn't set `automerge` never has GitHub's auto-merge turned on, so an approval alone merges nothing.
@@ -380,3 +380,4 @@ The reasons behind this structure are in `docs/decisions/` and `docs/design/`:
 - [0005: ask a person only for patches that can run code](../decisions/0005-ask-a-person-only-for-autofix-patches-that-can-run-code.md).
 - [0006: approve patches with a comment command](../decisions/0006-approve-autofix-patches-with-a-comment-command.md).
 - [0007: review updates exhaustively and adopt features eagerly](../decisions/0007-review-updates-exhaustively-and-adopt-features-eagerly.md).
+- [0008: name the required check "Required checks passed"](../decisions/0008-name-the-required-check-required-checks-passed.md).

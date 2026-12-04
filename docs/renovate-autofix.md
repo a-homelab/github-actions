@@ -35,7 +35,7 @@ jobs:
       app-private-key: ${{ secrets.RENOVATE_AUTOFIX_APP_PRIVATE_KEY }}
 ```
 
-Leave `renovate-autofix` out of the `CI` job's `needs`. A published fix starts a new CI run on the new commit, and a fix can wait days for approval, which would hold the required check open. `!cancelled()` lets a fix run after a `hold`, which is when a breaking change needs its migration.
+Leave `renovate-autofix` out of the `Required checks passed` job's `needs`. A published fix starts a new CI run on the new commit, and a fix can wait days for approval, which would hold the required check open. `!cancelled()` lets a fix run after a `hold`, which is when a breaking change needs its migration.
 
 The second caller, `.github/workflows/renovate-autofix-command.yaml`, runs `/autofix apply` comments:
 

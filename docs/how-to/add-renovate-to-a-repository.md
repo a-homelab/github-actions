@@ -6,7 +6,7 @@ Set up Renovate on an a-homelab repository so it opens update PRs, then add the 
 
 - A `gh` login with the `admin:org` scope for a-homelab, to give the repository access to the organization's variables and secrets.
 - Admin access to the repository, to change its settings.
-- The repository's default branch is `main`, and the org ruleset `default` applies to it, so it requires the `CI` check.
+- The repository's default branch is `main`, and the org ruleset `default` applies to it, so it requires the `Required checks passed` check.
 
 ## Step 1: Run Renovate
 
@@ -50,11 +50,11 @@ Renovate then runs hourly, and opens a **Dependency Dashboard** issue and its fi
    ```
 
 2. Add a review guide at `.github/renovate-review.md` that tells Claude what matters in the repository: what merging does, which components need upgrade runbooks, and which files configure which dependencies. [This repository's guide](../../.github/renovate-review.md) is an example.
-3. Add the review job and the `CI` gate job to `.github/workflows/ci-pr.yaml`, as in [Renovate review: Usage](../renovate-review.md#usage). Leave out `client-id`, `reviewers`, and `app-private-key` until step 4. If the repository has other PR checks, add them as jobs in the same workflow and list them under the `CI` job's `needs`.
+3. Add the review job and the `Required checks passed` gate job to `.github/workflows/ci-pr.yaml`, as in [Renovate review: Usage](../renovate-review.md#usage). Leave out `client-id`, `reviewers`, and `app-private-key` until step 4. If the repository has other PR checks, add them as jobs in the same workflow and list them under the `Required checks passed` job's `needs`.
 4. If the repository renders Helm charts, add a job that renders the base and head without secrets, uploads the result, and passes the artifact's name as `rendered-diff-artifact`.
 5. Merge the changes.
 
-The next Renovate PR gets a review comment. Leave `enforce: false` for a few weeks, and set it to `true` once the verdicts have been right, so a `hold` fails the `CI` check.
+The next Renovate PR gets a review comment. Leave `enforce: false` for a few weeks, and set it to `true` once the verdicts have been right, so a `hold` fails the `Required checks passed` check.
 
 ## Step 3: Fix findings automatically (optional)
 
@@ -101,7 +101,7 @@ To have the review App approve clean updates without merging them, do steps 1, 2
 
 6. Merge the changes.
 
-The next Renovate PR the review passes with no findings is approved by `a-homelab-renovate-review[bot]` and merges once `CI` passes. Anything else waits for you; see [Handle a Renovate update that waits for you](handle-a-renovate-update-that-waits-for-you.md).
+The next Renovate PR the review passes with no findings is approved by `a-homelab-renovate-review[bot]` and merges once `Required checks passed` passes. Anything else waits for you; see [Handle a Renovate update that waits for you](handle-a-renovate-update-that-waits-for-you.md).
 
 ## Related topics
 
