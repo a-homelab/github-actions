@@ -92,7 +92,7 @@ The containers live in two repositories:
 | Container | Where | Runs |
 | --- | --- | --- |
 | Shared preset | `default.jsonc` in a-homelab/renovate-config | Read by every Renovate run |
-| Renovate run | `renovate.yaml` here, called by each repository's `run-renovate.yaml` | Hourly at minute 17, on a `renovate.jsonc` change, on a ticked dashboard or PR checkbox, and by hand |
+| Renovate run | `renovate.yaml` here, called by each repository's own `renovate.yaml` (`run-renovate.yaml` in this repository, beside the reusable one) | Hourly at minute 17, on a `renovate.jsonc` change, on a ticked dashboard or PR checkbox, and by hand |
 | CI caller | `ci-pr.yaml` in each repository | On pull requests to `main`: opened, synchronized, reopened |
 | Review | `renovate-review.yaml` here | Called by the CI caller |
 | Autofix | `renovate-autofix.yaml` here | Called by the CI caller and the command caller |

@@ -6,7 +6,7 @@ To add it to a repository, follow [Add Renovate to a repository](how-to/add-reno
 
 ## Usage
 
-The caller workflow runs on a schedule, on a config change, on ticked checkboxes, and by hand, as in this repository's `run-renovate.yaml`:
+The caller workflow runs on a schedule, on a config change, on ticked checkboxes, and by hand, as in this repository's `run-renovate.yaml`. Save it as `.github/workflows/renovate.yaml` in the calling repository; only this repository, where the reusable workflow already has that name, calls it `run-renovate.yaml`:
 
 ```yaml
 name: Renovate

@@ -32,11 +32,11 @@ Set up Renovate on an a-homelab repository so it opens update PRs, then add the 
 
    Renovate skips a repository without this file, and never opens an onboarding PR.
 
-4. Add the caller workflow from [Renovate: Usage](../renovate.md#usage) as `.github/workflows/run-renovate.yaml`, and merge it.
+4. Add the caller workflow from [Renovate: Usage](../renovate.md#usage) as `.github/workflows/renovate.yaml`, and merge it.
 5. Run Renovate once with a dry run and debug logs, and read the log for the updates it would make:
 
    ```sh
-   gh workflow run run-renovate.yaml --repo a-homelab/REPO -f dry-run=full -f log-level=debug
+   gh workflow run renovate.yaml --repo a-homelab/REPO -f dry-run=full -f log-level=debug
    ```
 
 Renovate then runs hourly, and opens a **Dependency Dashboard** issue and its first update PRs.
