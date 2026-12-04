@@ -143,7 +143,7 @@ sequenceDiagram
 
 1. The Renovate run pushes a `renovate/` branch, opens the pull request, and turns on GitHub's auto-merge, because `renovate.jsonc` sets `automerge`.
 2. GitHub starts the CI caller for the opened pull request.
-3. The CI caller calls the review. Its `assess` job asks Claude to review the diff, the release notes, and how the repository uses each dependency. Claude can only read, and returns a `pass` verdict with no findings.
+3. The CI caller calls the review. Its `assess` job asks Claude to review the diff, the notes of every release the update spans, and how the repository uses each dependency. Claude can only read, and returns a `pass` verdict with no findings.
 4. The `report` job approves the pull request as the review App.
 5. The `report` job posts or updates the review comment.
 6. The `CI` gate job passes, because the review passed. With one approval and a passing `CI` check, the ruleset is satisfied, and auto-merge squash-merges the pull request as the Renovate App.
@@ -356,10 +356,13 @@ The diagram shows these transitions:
 - The `CI` gate never waits for autofix, so a fix waiting for approval never holds the required check open.
 - Autofix never changes Renovate's config, the review and autofix wiring, agent config, or a version pin.
 - A repository without the review App never gets an approval from it, so its Renovate PRs never automerge.
+- A repository whose `renovate.jsonc` doesn't set `automerge` never has GitHub's auto-merge turned on, so an approval alone merges nothing.
 
 ## Rollout
 
-github-actions runs the full system. No other repository runs Renovate yet; the organization variables and secrets for the Renovate App are already shared with gitops and helm-charts. Adding a repository means its own `ci-pr.yaml`, `renovate-autofix-command.yaml`, review guide, `fixable-paths` and `verify-run`, access to the org variables and secrets, and the automerge settings in its `renovate.jsonc`. Once every repository runs the review, the automerge and release-age settings move to the shared preset. gitops also needs a rendered Helm diff for the review, and its own protected keys for autofix, because its files are Helm values rather than workflows.
+github-actions runs the full system. gitops runs the review, autofix and the review App's approval, but not automerge: its `renovate.jsonc` leaves `automerge` out, so Ben merges every update, including a clean `pass` the review App approved. In gitops a merge deploys. Its CI renders each affected Argo CD Application before and after the change, with the diff of each upstream chart's default values, for the review to read as `rendered-diff-artifact`. Autofix's `verify-run` renders the patched values again and validates them against the Kubernetes and CRD schemas. Its `protected-pattern` sends patches that change privilege-granting Helm values keys to a person. helm-charts runs only Renovate so far.
+
+Adding a repository means its own `ci-pr.yaml`, `renovate-autofix-command.yaml`, review guide, `fixable-paths` and `verify-run`, and access to the org variables and secrets. Automerge also needs the automerge settings in its `renovate.jsonc`. Once every repository automerges, the automerge and release-age settings move to the shared preset.
 
 ## Testing
 
@@ -376,3 +379,4 @@ The reasons behind this structure are in `docs/decisions/` and `docs/design/`:
 - [0004: automerge through an approver App](../decisions/0004-automerge-renovate-prs-through-an-approver-app.md).
 - [0005: ask a person only for patches that can run code](../decisions/0005-ask-a-person-only-for-autofix-patches-that-can-run-code.md).
 - [0006: approve patches with a comment command](../decisions/0006-approve-autofix-patches-with-a-comment-command.md).
+- [0007: review updates exhaustively and adopt features eagerly](../decisions/0007-review-updates-exhaustively-and-adopt-features-eagerly.md).

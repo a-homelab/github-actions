@@ -64,12 +64,13 @@ Keep the Renovate condition on the job, not on the workflow's triggers. On other
 | `enforce` | No | `false` | Fail the check on a `hold` or a missing verdict. With `false`, the comment is posted and the check passes. |
 | `model` | No | `claude-sonnet-5-5` | The Claude model. |
 | `max-turns` | No | `40` | Claude Code's `--max-turns`. |
+| `timeout-minutes` | No | `20` | The time limit for the job that runs Claude. Raise it with `max-turns` for repositories whose updates span many releases, such as Helm charts. |
 | `guide-path` | No | `.github/renovate-review.md` | The repository's review guide, read from the base commit when it exists. |
 | `allowed-domains` | No | empty | Extra domains Claude can fetch, one per line, on top of `raw.githubusercontent.com`. |
 | `rendered-diff-artifact` | No | empty | An artifact from the same run with rendered output for the change, such as a Helm template diff. Claude reads it from `.renovate-review/rendered`. |
 | `override-label` | No | `renovate-review/override` | A PR label that passes the check without running Claude. |
 | `fixable-paths` | No | empty | Files autofix can change, one glob per line. `*` and `?` stay within a directory, and `**` crosses directories. A finding in any other file is `manual`. |
-| `client-id` | No | empty | The `a-homelab-renovate-review` App's client ID. Pass `vars.RENOVATE_REVIEW_APP_CLIENT_ID`. Empty never approves, so nothing automerges. |
+| `client-id` | No | empty | The `a-homelab-renovate-review` App's client ID. Pass `vars.RENOVATE_REVIEW_APP_CLIENT_ID`. Empty never approves, so nothing automerges. An approval alone merges nothing: GitHub's auto-merge, which `automerge` in the repository's `renovate.jsonc` turns on, does. |
 | `reviewers` | No | empty | GitHub logins to request a review from when an update waits for a person, one per line. |
 | `needs-review-label` | No | `renovate-review/needs-review` | The label on an update that waits for a person. |
 
@@ -104,11 +105,21 @@ The workflow runs three jobs:
 - **assess** runs Claude Code (`anthropics/claude-code-action`) on the PR's base commit with a read-only token and returns a JSON verdict: `verdict`, `risk`, `summary`, `updates`, `findings`, and `actions_required`. A new push cancels an assessment in progress.
 - **report** never runs Claude. It checks the verdict and each finding with fixed rules, approves or withdraws approvals, labels the PR and requests a review when it waits for a person, posts the comment, and passes or fails the check.
 
+## What the review reads
+
+For each updated dependency, Claude reads the notes of every release between the old and the new version, not only the newest ([decision 0007](decisions/0007-review-updates-exhaustively-and-adopt-features-eagerly.md)):
+
+- For a Helm chart, the chart's notes for each chart version, and the packaged application's notes for each version between the old and the new `appVersion`.
+- For a container image, the notes of the application inside it as well as the image's.
+- Upstream's upgrade guide for the new version, where there is one.
+
+It then checks how the repository uses each dependency. It compares every values key the repository sets with the chart's values at the new version, because Helm ignores a key it doesn't know. It looks for anything the repository uses that the new version deprecates, whenever upstream deprecated it. And it proposes every feature or recommended practice that applies to what the repository deploys or configures.
+
 ## Verdicts
 
 | Verdict | Meaning | What happens |
 | --- | --- | --- |
-| `pass` | Safe to merge as it is, nothing to read | The review App approves, and GitHub's auto-merge merges once `CI` passes. |
+| `pass` | Safe to merge as it is, nothing to read | The review App approves. Where the repository's `renovate.jsonc` sets `automerge`, GitHub's auto-merge merges once `CI` passes; otherwise a person merges it. |
 | `review` | Safe, or safe once its `fix: auto` findings are applied, with findings to read | The PR is labelled and a review is requested. It merges when a person approves it, or after an autofix commit is reviewed again and passes. |
 | `hold` | Not safe as it is | As `review`; with `enforce: true`, the check also fails. |
 
@@ -123,7 +134,7 @@ A finding is one breaking change, deprecation, feature worth adopting, changed d
 | Field | Description |
 | --- | --- |
 | `id` | `f1`, `f2`, and so on, in the order Claude returned them. The `report` job assigns them. |
-| `kind` | `breaking`, `deprecation`, `feature`, `default-change`, `security`, `behaviour-change`, or `other`. A `feature` is a capability worth adopting: it replaces something the repository configures by hand, removes a workaround, or is upstream's recommended way to do something the repository already does. |
+| `kind` | `breaking`, `deprecation`, `feature`, `default-change`, `security`, `behaviour-change`, or `other`. A `feature` is a capability or recommended practice worth adopting because it applies to what the repository deploys or configures: it replaces or simplifies something configured, removes a workaround, or is upstream's recommended way to run the component ([decision 0007](decisions/0007-review-updates-exhaustively-and-adopt-features-eagerly.md)). |
 | `title`, `detail` | A one-line summary, and free text. |
 | `dependency`, `version` | The update and the version that introduces the change. |
 | `file`, `locator` | The path from the repository root, and where in it: a YAML path such as `jobs.release.steps[0].with.app-id`, or a line. |
@@ -137,7 +148,7 @@ Claude proposes `fix: auto`, and the `report` job keeps it only when `file`, `lo
 
 ## The comment
 
-The review posts one comment per PR and updates it on every run. It gives the verdict and risk, a summary, the updates, the findings grouped by kind with each `current` and `replacement` shown as a diff, and the steps a person must take. Its last line says what happens next, such as "Approved for automerge." or "Waiting for a person's approval.". Every `@` in Claude's text is escaped, so the comment can't mention anyone.
+The review posts one comment per PR and updates it on every run. It gives the verdict and risk, a summary, the updates, the findings grouped by kind with each `current` and `replacement` shown as a diff, and the steps a person must take. Its last line says what happens next: "Approved for automerge." when the review App approved and GitHub's auto-merge is on, "Approved: nothing to read before merging." when auto-merge is off, or "Waiting for a person's approval.". Every `@` in Claude's text is escaped, so the comment can't mention anyone.
 
 ## Review guide and rendered diffs
 
@@ -157,7 +168,7 @@ Claude reads text that third parties control: release notes, changelogs, and the
 
 ## Cost
 
-Each review is one Claude Code session on the token's subscription, limited to `max-turns` turns and a 20-minute timeout. A rebase that doesn't change the diff reuses the earlier pass. When the subscription hits its usage limit, the review returns no verdict: with `enforce: false` that's a warning, and with `enforce: true` the PR waits for a re-run.
+Each review is one Claude Code session on the token's subscription, limited to `max-turns` turns and `timeout-minutes`. The review reads the notes of every release an update spans, so an update across many chart releases costs more than one across a patch. A rebase that doesn't change the diff reuses the earlier pass. When the subscription hits its usage limit, the review returns no verdict: with `enforce: false` that's a warning, and with `enforce: true` the PR waits for a re-run.
 
 ## Related topics
 

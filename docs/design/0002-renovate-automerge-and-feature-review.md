@@ -93,6 +93,8 @@ The missing approval already blocks the merge. A red check on a safe update woul
   - When an update doesn't qualify, the report job also withdraws a person's approval of an earlier commit, not only the App's. Otherwise a newer Renovate commit could merge on an approval of different code.
   - GitHub's auto-merge needs the repository setting **Allow auto-merge**, which is off in every a-homelab repository today.
 
+- 2026-12-04: [decision 0007](../decisions/0007-review-updates-exhaustively-and-adopt-features-eagerly.md) replaces the rule that leaves out features touching nothing the repository uses: the review now reports every feature or recommended practice that applies to what the repository deploys or configures, and reads the notes of every release an update spans, for a chart and the application it packages.
+
 ## References
 
 - [R4] Renovate, [Automerge configuration and troubleshooting](https://github.com/renovatebot/renovate/blob/main/docs/usage/key-concepts/automerge.md): "Required Pull Request reviews", "Pull Requests Required", "Assignees and Reviewers".

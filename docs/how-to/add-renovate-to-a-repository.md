@@ -72,6 +72,8 @@ The next Renovate PR gets a review comment. Leave `enforce: false` for a few wee
 
 ## Step 4: Merge clean updates automatically (optional)
 
+To have the review App approve clean updates without merging them, do steps 1, 2 and 4 below and leave step 5's settings out of `renovate.jsonc`. GitHub's auto-merge stays off, so you merge each update yourself.
+
 1. In the organization's settings, add the repository to the **a-homelab-renovate-review** App's installation.
 2. Give the repository access to the review App's client ID and private key:
 
