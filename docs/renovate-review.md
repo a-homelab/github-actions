@@ -95,7 +95,7 @@ The OAuth token is tied to the subscription of the person who created it, so rev
 
 ## Permissions
 
-The caller job grants `contents: read` and `pull-requests: write`. The `assess` job, which runs Claude, uses only read access; the `report` job uses `pull-requests: write` to comment, label, and request reviews. The review App's token, also in `report`, asks only for Pull requests write.
+The caller job grants `contents: read` and `pull-requests: write`. The `assess` job, which runs Claude, uses only read access; the `report` job uses `pull-requests: write` to comment, label, and request reviews, and `contents: read` to show autofix's commits. The review App's token, also in `report`, asks only for Pull requests write.
 
 ## How it works
 
@@ -148,7 +148,9 @@ Claude proposes `fix: auto`, and the `report` job keeps it only when `file`, `lo
 
 ## The comment
 
-The review posts one comment per PR and updates it on every run. It gives the verdict and risk, a summary, the updates, the findings grouped by kind with each `current` and `replacement` shown as a diff, and the steps a person must take. Its last line says what happens next: "Approved for automerge." when the review App approved and GitHub's auto-merge is on, "Approved: nothing to read before merging." when auto-merge is off, or "Waiting for a person's approval.". Every `@` in Claude's text is escaped, so the comment can't mention anyone.
+The review posts one comment per PR and updates it on every run, so it always describes the PR's current commit. It gives the verdict and risk, a summary, the updates, a **Fixed by autofix** section when autofix has committed to the PR, the findings grouped by kind with each `current` and `replacement` shown as a diff, and the steps a person must take. Its last line says what happens next: "Approved for automerge." when the review App approved and GitHub's auto-merge is on, "Approved: nothing to read before merging." when auto-merge is off, or "Waiting for a person's approval.". Every `@` in Claude's text is escaped, so the comment can't mention anyone.
+
+The re-review of a fixed commit leaves out findings the fix already handles, so **Fixed by autofix** keeps them visible. It links each commit by `a-homelab-renovate-autofix[bot]` on the PR, names the findings it applied, and shows its diff. All of it comes from the commit, not from Claude.
 
 ## Review guide and rendered diffs
 

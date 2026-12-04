@@ -140,6 +140,7 @@ env:
     "check":{"type":["string","null"]}}}},
     "actions_required":{"type":"array","items":{"type":"string"}}}}
   COMMENT_MARKER: "<!-- renovate-review "
+  AUTOFIX_LOGIN: a-homelab-renovate-autofix[bot]
 
 jobs:
   context:
@@ -320,6 +321,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      # Read: to show the commits autofix made on the PR.
+      contents: read
       pull-requests: write
     outputs:
       fixable-count: ${{ steps.findings.outputs.fixable-count }}
@@ -495,6 +498,38 @@ jobs:
               ;;
           esac
 
+          # The comment shows only the current commit's review, so the fixes
+          # autofix already committed would otherwise vanish from it. List each
+          # autofix commit, the findings it names and the diff it made. Both
+          # come from the commit, which carries ids and paths, never Claude's
+          # text. Backticks become quotes, so a diff line can't close its fence;
+          # a mention inside a code block notifies no one.
+          fixed_file=$(mktemp)
+          if shas=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls/${PR}/commits" \
+              --jq ".[] | select(.author.login == \"${AUTOFIX_LOGIN}\") | .sha"); then
+            for sha in $shas; do
+              gh api "repos/${GITHUB_REPOSITORY}/commits/${sha}" | jq -r \
+                --arg url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${sha}" '
+                def code: gsub("`"; "'"'"'");
+                def safe: gsub("@"; "&#64;") | code;
+                "- [\(.sha[0:7])](\($url)) applied "
+                  + ([.commit.message | split("\n")[] | select(startswith("- ")) | ltrimstr("- ")] | join(", ") | safe) + ".",
+                (.files[] |
+                  "  ```diff",
+                  "  # \(.filename | code)",
+                  (.patch // "" | split("\n") | .[0:80][] | "  \(code)"),
+                  "  ```")' >> "$fixed_file" \
+                || echo "::warning::Could not read autofix commit ${sha}."
+            done
+          else
+            echo "::warning::Could not list the PR's commits."
+          fi
+          if [ -s "$fixed_file" ]; then
+            { printf '### Fixed by autofix\n\nAutofix committed these fixes for an earlier review; this review is of the commit that includes them.\n\n'; cat "$fixed_file"; } > "${fixed_file}.md"
+          else
+            : > "${fixed_file}.md"
+          fi
+
           # Written by the first step only when Claude returned a verdict.
           result_file="${RUNNER_TEMP}/review.json"
           verdict=$(jq -r '.verdict // empty' "$result_file" 2>/dev/null || true)
@@ -529,7 +564,8 @@ jobs:
             # code span early: the comment can never mention anyone. Diff
             # lines start with "-" or "+", so they can't close their fence.
             jq -r --arg marker "${COMMENT_MARKER}fingerprint=${FINGERPRINT} verdict=${verdict} -->" \
-                  --arg model "$MODEL" --arg next "$next" --arg run "$RUN_URL" '
+                  --arg model "$MODEL" --arg next "$next" --arg run "$RUN_URL" \
+                  --rawfile fixed "${fixed_file}.md" '
               def safe: gsub("@"; "&#64;");
               def code: gsub("`"; "'"'"'");
               def lines: rtrimstr("\n") | split("\n");
@@ -567,6 +603,7 @@ jobs:
                 (.updates[] |
                   "- **\(.name | safe)** \(.from | safe) -> \(.to | safe)",
                   (if .notes != "" then "  - \(.notes | safe)" else empty end)),
+                (if $fixed != "" then "", ($fixed | rtrimstr("\n")) else empty end),
                 (["breaking", "security", "deprecation", "feature", "default-change", "behaviour-change", "other"][] as $kind
                   | [.findings[] | select(.kind == $kind)]
                   | if length > 0 then "", "### \($kind | heading)", (.[] | finding) else empty end),
@@ -583,6 +620,9 @@ jobs:
               "## Renovate review: no verdict" \
               "The review did not return a verdict (assess job: ${ASSESS_RESULT}). See the [run](${RUN_URL}). Re-run the workflow to try again." \
               > "$body_file"
+            if [ -s "${fixed_file}.md" ]; then
+              { echo; cat "${fixed_file}.md"; } >> "$body_file"
+            fi
           fi
 
           cat "$body_file" >> "$GITHUB_STEP_SUMMARY"
