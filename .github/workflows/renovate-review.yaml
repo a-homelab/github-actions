@@ -264,7 +264,7 @@ jobs:
 
             Be exhaustive: an update you miss something in deploys it unread. For each updated dependency:
             1. List every release between the old and the new version, and read the notes of each one, not only the newest: the PR body's release notes, `gh release list` and `gh release view` on the upstream repository, the changelog on raw.githubusercontent.com, and upstream's upgrade guide for the new version where there is one. Renovate truncates long PR bodies and omits notes it can't find, so fetch the notes yourself whenever the body is truncated or has none.
-               - A Helm chart packages an application. Read the chart's notes for every chart version, and the application's notes for every version between the old and the new `appVersion` (or the image tags the chart's values select).
+               - A Helm chart packages an application. Read the chart's notes for every chart version, the application's notes for every version between the old and the new `appVersion` (or the image tags the chart's values select), and the notes of each chart dependency in `Chart.yaml` whose version changes, which is a chart with its own application.
                - A container image is a release of the application inside it. Read the application's own release notes as well as the image's, such as Sonarr's for a linuxserver Sonarr image.
                - A digest-only update needs only a check that the tag, and so the version, did not change.
             2. List breaking changes, removed or renamed settings, changed defaults, required migrations, security fixes, new features, and other changes in behaviour.

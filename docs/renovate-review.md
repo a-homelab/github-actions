@@ -109,7 +109,7 @@ The workflow runs three jobs:
 
 For each updated dependency, Claude reads the notes of every release between the old and the new version, not only the newest ([decision 0007](decisions/0007-review-updates-exhaustively-and-adopt-features-eagerly.md)):
 
-- For a Helm chart, the chart's notes for each chart version, and the packaged application's notes for each version between the old and the new `appVersion`.
+- For a Helm chart, the chart's notes for each chart version, the packaged application's notes for each version between the old and the new `appVersion`, and the notes of each chart dependency whose version changes.
 - For a container image, the notes of the application inside it as well as the image's.
 - Upstream's upgrade guide for the new version, where there is one.
 
