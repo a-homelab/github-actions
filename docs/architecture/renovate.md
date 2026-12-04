@@ -359,7 +359,7 @@ The diagram shows these transitions:
 
 ## Rollout
 
-github-actions runs the full system. gitops and helm-charts run Renovate with the shared preset but no review, autofix, or automerge yet. Adding a repository means its own `ci-pr.yaml`, `renovate-autofix-command.yaml`, review guide, `fixable-paths` and `verify-run`, access to the org variables and secrets, and the automerge settings in its `renovate.jsonc`. Once every repository runs the review, the automerge and release-age settings move to the shared preset. gitops also needs a rendered Helm diff for the review, and its own protected keys for autofix, because its files are Helm values rather than workflows.
+github-actions runs the full system. No other repository runs Renovate yet; the organization variables and secrets for the Renovate App are already shared with gitops and helm-charts. Adding a repository means its own `ci-pr.yaml`, `renovate-autofix-command.yaml`, review guide, `fixable-paths` and `verify-run`, access to the org variables and secrets, and the automerge settings in its `renovate.jsonc`. Once every repository runs the review, the automerge and release-age settings move to the shared preset. gitops also needs a rendered Helm diff for the review, and its own protected keys for autofix, because its files are Helm values rather than workflows.
 
 ## Testing
 
