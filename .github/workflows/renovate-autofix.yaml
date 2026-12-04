@@ -12,14 +12,18 @@ name: Renovate autofix
 #               run. Decides whether the patch needs a person.
 #   detect   -> Claude with no tools but reading files: looks for prompt
 #               injection, secret leaks and malicious changes; fails if any
-#   approve  -> only when verify says so: the renovate-autofix-approval
-#               environment's required reviewer approves
-#   publish  -> commits the verified patch as the a-homelab-renovate-autofix App
+#   request  -> only when verify says a person is needed: stores the patch and
+#               comments it on the PR, asking for `/autofix apply`
+#   command  -> on an `/autofix apply` comment, from a caller on issue_comment:
+#               checks the commenter's access and finds the stored patch for
+#               the PR's current commit
+#   publish  -> commits the patch as the a-homelab-renovate-autofix App, right
+#               after detect when no person is needed, otherwise after command
 #
 # Claude reads third-party text, so it never holds a token that can write. The
 # patch reaches the branch only through verify, threat detection, a person when
 # the patch adopts a feature or could run code or reach secrets, and publish,
-# which never runs Claude. See docs/decisions/0002 and 0005.
+# which never runs Claude. See docs/decisions/0002, 0005 and 0006.
 #
 # Design: docs/design/0001-renovate-autofix.md. Caller usage: docs/renovate-autofix.md.
 
@@ -27,9 +31,10 @@ on:
   workflow_call:
     inputs:
       findings:
-        description: The review's findings JSON. Pass needs.renovate-review.outputs.findings.
-        required: true
+        description: The review's findings JSON. Pass needs.renovate-review.outputs.findings; a command caller leaves it out.
+        required: false
         type: string
+        default: "[]"
       client-id:
         description: Client ID of the a-homelab-renovate-autofix GitHub App. Pass vars.RENOVATE_AUTOFIX_APP_CLIENT_ID.
         required: true
@@ -37,9 +42,11 @@ on:
       fixable-paths:
         description: >-
           Files a fix may change, one glob per line (`*` stays within a directory,
-          `**` crosses directories). Pass the same list as the review's.
-        required: true
+          `**` crosses directories). Pass the same list as the review's; a
+          command caller leaves it out.
+        required: false
         type: string
+        default: ""
       verify-run:
         description: >-
           Shell commands that check the patched PR head, such as a linter. They run
@@ -64,8 +71,8 @@ on:
         default: ""
     secrets:
       claude-code-oauth-token:
-        description: Claude Code OAuth token. Pass secrets.CLAUDE_CODE_OAUTH_TOKEN.
-        required: true
+        description: Claude Code OAuth token. Pass secrets.CLAUDE_CODE_OAUTH_TOKEN; a command caller leaves it out.
+        required: false
       app-private-key:
         description: Private key of the a-homelab-renovate-autofix GitHub App. Pass secrets.RENOVATE_AUTOFIX_APP_PRIVATE_KEY.
         required: true
@@ -73,7 +80,8 @@ on:
 permissions: {}
 
 env:
-  ENVIRONMENT: renovate-autofix-approval
+  COMMAND: /autofix apply
+  COMMENT_MARKER: "<!-- renovate-autofix -->"
   RENOVATE_LOGIN: a-homelab-renovate[bot]
   AGENT_SCHEMA: >-
     {"type":"object","additionalProperties":false,"required":["applied","skipped"],
@@ -99,7 +107,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      actions: read
       pull-requests: read
     outputs:
       run: ${{ steps.check.outputs.run }}
@@ -114,15 +121,6 @@ jobs:
           FIXABLE_PATHS: ${{ inputs.fixable-paths }}
         run: |
           set -euo pipefail
-
-          # Without required reviewers, GitHub creates the environment on first
-          # use and the approve job passes on its own. Fail closed instead.
-          reviewers=$(gh api "repos/${GITHUB_REPOSITORY}/environments/${ENVIRONMENT}" \
-            --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length' 2>/dev/null || echo 0)
-          if [ "$reviewers" = "0" ]; then
-            echo "::error::Environment ${ENVIRONMENT} needs required reviewers before autofix can run."
-            exit 1
-          fi
 
           # Any commit not by Renovate means a person or autofix has already
           # changed the branch, and Renovate has stopped updating it. Fixing
@@ -471,10 +469,11 @@ jobs:
           (verified / "patch.diff").write_text(patch_text)
           (verified / "findings.json").write_text(json.dumps(
               [f for f in findings if f["file"] in files], indent=2) + "\n")
+          (verified / "reasons.json").write_text(json.dumps(reasons, indent=2) + "\n")
 
           print("## Renovate autofix patch\n", file=summary)
           if reasons:
-              print("Needs approval in the renovate-autofix-approval environment:\n", file=summary)
+              print("Needs a person's `/autofix apply`:\n", file=summary)
               for r in reasons:
                   print(f"- {r}".replace("@", "&#64;"), file=summary)
               print(file=summary)
@@ -596,21 +595,19 @@ jobs:
             exit 1
           fi
 
-  approve:
-    name: Approve
+  # A patch that needs a person waits as an artifact, never on a branch, until
+  # someone with write access replies `/autofix apply` (decision 0006). Only a
+  # patch that passed threat detection is stored this way.
+  request:
+    name: Request approval
     needs:
       - verify
       - detect
     if: needs.verify.outputs.needs-approval == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # The environment's required reviewer approves before this job starts. A
-    # new run for the same PR replaces one still waiting for approval.
-    environment: renovate-autofix-approval
-    concurrency:
-      group: renovate-autofix-approve-${{ github.repository }}-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
-    permissions: {}
+    permissions:
+      pull-requests: write
     steps:
       - name: Download the verified patch
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -618,45 +615,179 @@ jobs:
           name: renovate-autofix-verified
           path: ${{ runner.temp }}/verified
 
-      - name: Record the approved patch
+      - name: Store the patch for approval
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: renovate-autofix-pending
+          path: ${{ runner.temp }}/verified
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+      # Finding titles and reasons derive from third-party text, so "@" is
+      # rendered as an entity. Diff lines can't start with a backtick, so the
+      # patch can't close its fence.
+      - name: Ask for approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          set -euo pipefail
+          verified="${RUNNER_TEMP}/verified"
+          body_file=$(mktemp)
           {
-            echo "## Approved Renovate autofix patch"
+            echo "${COMMENT_MARKER}"
+            echo "## Renovate autofix: waiting for your approval"
+            echo
+            echo "Autofix prepared a fix for commit ${HEAD_SHA:0:7}. Threat detection found nothing, but the fix needs a person because:"
+            echo
+            jq -r '.[] | "- \(gsub("@"; "&#64;"))"' "${verified}/reasons.json"
+            echo
+            echo "Findings it applies:"
+            echo
+            jq -r '.[] | "- **\(.id)** \(.title | gsub("@"; "&#64;")) in `\(.file)`"' "${verified}/findings.json"
             echo
             echo '```diff'
-            sed 's/```/~~~/g' "${RUNNER_TEMP}/verified/patch.diff"
+            head -c 50000 "${verified}/patch.diff"
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+            echo
+            echo "To commit this fix, reply with:"
+            echo
+            echo '```'
+            echo "${COMMAND}"
+            echo '```'
+            echo
+            echo "<sub>A new commit on this PR replaces this fix. [Run](${RUN_URL}).</sub>"
+          } > "$body_file"
+
+          comment_id=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments?per_page=100" \
+            --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"${COMMENT_MARKER}\")))] | last | .id // empty")
+          if [ -n "$comment_id" ]; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" -F "body=@${body_file}" > /dev/null
+          else
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" -F "body=@${body_file}" > /dev/null
+          fi
+          cat "$body_file" >> "$GITHUB_STEP_SUMMARY"
+
+  # The `/autofix apply` path, from a caller on issue_comment. The caller's
+  # filter only keeps other comments from starting a runner; this job decides.
+  # issue_comment runs the workflow from the default branch, so a PR can't
+  # change these checks.
+  command:
+    name: Command
+    if: >-
+      github.event_name == 'issue_comment' &&
+      github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/autofix')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      pull-requests: write
+    outputs:
+      apply: ${{ steps.check.outputs.apply }}
+      pr: ${{ steps.check.outputs.pr }}
+      head-sha: ${{ steps.check.outputs.head-sha }}
+      head-ref: ${{ steps.check.outputs.head-ref }}
+      run-id: ${{ steps.check.outputs.run-id }}
+      approver: ${{ steps.check.outputs.approver }}
+    steps:
+      - name: Check the command
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.issue.number }}
+          BODY: ${{ github.event.comment.body }}
+          LOGIN: ${{ github.event.comment.user.login }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: |
+          set -euo pipefail
+          # Replies with the reason and ends without applying anything.
+          stop() {
+            echo "apply=false" >> "$GITHUB_OUTPUT"
+            printf '%s\n' "$1" > "${RUNNER_TEMP}/reply.md"
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" -F "body=@${RUNNER_TEMP}/reply.md" > /dev/null
+            exit 0
+          }
+
+          # The first line, without surrounding or repeated spaces, any case.
+          command=$(printf '%s\n' "$BODY" | head -n 1 | tr -d '\r' \
+            | sed -E 's/^[[:space:]]+|[[:space:]]+$//g; s/[[:space:]]+/ /g' | tr '[:upper:]' '[:lower:]')
+          if [ "$command" != "$COMMAND" ]; then
+            stop "Unknown autofix command. To commit the fix waiting on this PR, reply with \`${COMMAND}\`."
+          fi
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/comments/${COMMENT_ID}/reactions" -f content=eyes > /dev/null \
+            || echo "::warning::Could not react to the comment."
+
+          permission=$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${LOGIN}/permission" --jq '.permission')
+          if [ "$permission" != "admin" ] && [ "$permission" != "write" ]; then
+            stop "Only people with write access can apply a fix."
+          fi
+
+          gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" > "${RUNNER_TEMP}/pr.json"
+          if ! jq -e --arg renovate "$RENOVATE_LOGIN" --arg repo "$GITHUB_REPOSITORY" \
+              '.state == "open" and .user.login == $renovate and .head.repo.full_name == $repo and (.head.ref | startswith("renovate/"))' \
+              "${RUNNER_TEMP}/pr.json" > /dev/null; then
+            stop "Autofix only works on open Renovate PRs."
+          fi
+          head_sha=$(jq -r '.head.sha' "${RUNNER_TEMP}/pr.json")
+
+          # Only a run for the PR's current commit counts, so a fix prepared
+          # before Renovate or anyone else pushed can never be committed.
+          run_id=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=renovate-autofix-pending&per_page=100" \
+            --jq "[.artifacts[] | select((.expired | not) and .workflow_run.head_sha == \"${head_sha}\")] | sort_by(.created_at) | last | .workflow_run.id // empty")
+          if [ -z "$run_id" ]; then
+            stop "No fix is waiting for this PR's current commit (${head_sha:0:7}). A new commit replaces any earlier fix."
+          fi
+
+          {
+            echo "apply=true"
+            echo "pr=${PR}"
+            echo "head-sha=${head_sha}"
+            echo "head-ref=$(jq -r '.head.ref' "${RUNNER_TEMP}/pr.json")"
+            echo "run-id=${run_id}"
+            echo "approver=${LOGIN}"
+          } >> "$GITHUB_OUTPUT"
 
   publish:
     name: Publish
     needs:
       - verify
       - detect
-      - approve
-    # Detection must pass, and a patch that needs a person must be approved;
-    # approve is skipped when verify says no person is needed.
+      - command
+    # Either a patch that needs no person passed detection in this run, or
+    # someone with write access applied a stored patch with a comment.
     if: >-
-      !cancelled() &&
-      needs.detect.result == 'success' &&
-      (needs.approve.result == 'success' ||
-        (needs.approve.result == 'skipped' && needs.verify.outputs.needs-approval == 'false'))
+      !cancelled() && (
+        (needs.detect.result == 'success' && needs.verify.outputs.needs-approval == 'false') ||
+        (needs.command.result == 'success' && needs.command.outputs.apply == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
+      pull-requests: write
+    env:
+      PR: ${{ needs.command.outputs.pr || github.event.pull_request.number }}
+      HEAD_SHA: ${{ needs.command.outputs.head-sha || github.event.pull_request.head.sha }}
+      BRANCH: ${{ needs.command.outputs.head-ref || github.event.pull_request.head.ref }}
+      APPROVER: ${{ needs.command.outputs.approver }}
     steps:
       - name: Check out the PR head
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ env.HEAD_SHA }}
           persist-credentials: false
 
       - name: Download the verified patch
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: renovate-autofix-verified
+          name: ${{ needs.command.outputs.run-id && 'renovate-autofix-pending' || 'renovate-autofix-verified' }}
           path: ${{ runner.temp }}/verified
+          run-id: ${{ needs.command.outputs.run-id || github.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Generate GitHub App token
         id: app-token
@@ -674,11 +805,9 @@ jobs:
       # expectedHeadOid makes the commit fail if the branch moved since verify,
       # and a push by an App token, unlike GITHUB_TOKEN, starts CI again.
       - name: Commit the fix
+        id: commit
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          BRANCH: ${{ github.event.pull_request.head.ref }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR: ${{ github.event.pull_request.number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -692,8 +821,13 @@ jobs:
 
           # Ids and verified paths only: the findings' prose came from
           # third-party release notes.
-          body=$(jq -r --arg run "$RUN_URL" \
-            '(map("- \(.id) in \(.file)") | join("\n")) + "\n\nVerified and approved in \($run)."' \
+          if [ -n "$APPROVER" ]; then
+            approval="Applied by ${APPROVER} with \`${COMMAND}\`"
+          else
+            approval="Published without a person: nothing it changes can run code or reach secrets"
+          fi
+          body=$(jq -r --arg run "$RUN_URL" --arg approval "$approval" \
+            '(map("- \(.id) in \(.file)") | join("\n")) + "\n\n\($approval). \($run)"' \
             "${verified}/findings.json")
 
           jq -n \
@@ -710,4 +844,21 @@ jobs:
             }' > "${RUNNER_TEMP}/commit.json"
 
           url=$(gh api graphql --input "${RUNNER_TEMP}/commit.json" --jq '.data.createCommitOnBranch.commit.url')
+          echo "url=${url}" >> "$GITHUB_OUTPUT"
           echo "Committed the fix: ${url}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Reply to the command
+        if: always() && env.APPROVER != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ steps.commit.outputs.url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ -n "$URL" ]; then
+            message="Committed the fix: ${URL}. The review runs again on the new commit."
+          else
+            message="Could not commit the fix; see the [run](${RUN_URL}). If the PR changed, a new fix replaces this one."
+          fi
+          printf '%s\n' "$message" > "${RUNNER_TEMP}/reply.md"
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" -F "body=@${RUNNER_TEMP}/reply.md" > /dev/null

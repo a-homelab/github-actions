@@ -47,7 +47,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-      pull-requests: read
+      pull-requests: write
     uses: ./.github/workflows/renovate-autofix.yaml
     with:
       findings: ${{ needs.renovate-review.outputs.findings }}

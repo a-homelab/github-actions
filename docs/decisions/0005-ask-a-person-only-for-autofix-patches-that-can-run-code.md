@@ -33,3 +33,5 @@ A line can run code or reach secrets when it sets `run`, `shell`, `uses`, `scrip
 ## Consequences
 
 Most deprecation fixes, plain input and value renames, publish and automerge with no click. A feature adoption or a fix on a protected line waits for one click in the environment, after which the fixed commit is reviewed again and automerges on a pass. Threat detection costs a second, short Claude session per patch. The protected keys suit workflow files; repositories with other file types extend them when they adopt autofix. This replaces only decision 0002's "a person approves every patch"; its rule that Claude never holds a write token stands.
+
+[Decision 0006](0006-approve-autofix-patches-with-a-comment-command.md) replaces the `renovate-autofix-approval` environment with a `/autofix apply` comment, because environment required reviewers aren't available in private repositories on our plan. The rest of this decision stands.
