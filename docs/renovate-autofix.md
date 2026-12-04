@@ -75,7 +75,7 @@ Its `if:` only keeps other comments from starting a runner; the reusable workflo
 | `client-id` | Yes | | The autofix App's client ID. Pass `vars.RENOVATE_AUTOFIX_APP_CLIENT_ID`. |
 | `findings` | No | `[]` | The review's `findings` output. The command caller leaves it out. |
 | `fixable-paths` | No | empty | Files a fix can change, one glob per line. Pass the review's list; the command caller leaves it out. |
-| `verify-run` | No | empty | Shell commands that check the patched PR head, such as a linter. They run in the checkout with no token. Empty runs no checks. |
+| `verify-run` | No | empty | Shell commands that check the patched PR head, such as a linter. They run in the checkout with no token. `$RENOVATE_AUTOFIX_BASE` holds the PR's base commit, for tools that must come from current, trusted history rather than the PR's branch, which Renovate doesn't rebase when `main` moves. Empty runs no checks. |
 | `protected-pattern` | No | empty | A Python regular expression for more changed lines that need a person's `/autofix apply`, such as Helm values keys that grant privileges. See [When a person approves](#when-a-person-approves). |
 | `model` | No | `claude-sonnet-5-5` | The Claude model. |
 | `max-turns` | No | `40` | Claude Code's `--max-turns` for the agent. |

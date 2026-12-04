@@ -50,7 +50,9 @@ on:
       verify-run:
         description: >-
           Shell commands that check the patched PR head, such as a linter. They run
-          in the checkout with no token. Empty runs no checks.
+          in the checkout with no token. $RENOVATE_AUTOFIX_BASE holds the PR's base
+          commit, for tools that must come from trusted, current history rather
+          than from the PR's branch. Empty runs no checks.
         required: false
         type: string
         default: ""
@@ -309,6 +311,17 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
 
+      # The checks' own tools come from the base commit: a Renovate branch
+      # isn't rebased when main moves, so its copies can be stale, and a PR
+      # must not be able to change the tools that check it. Untracked, so the
+      # patch and git diff in the head checkout never see it.
+      - name: Check out the base commit for the checks' tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .renovate-autofix-base
+          persist-credentials: false
+
       - name: Download the patch
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -513,6 +526,7 @@ jobs:
         if: steps.verify.outputs.has-patch == 'true' && inputs.verify-run != ''
         env:
           VERIFY_RUN: ${{ inputs.verify-run }}
+          RENOVATE_AUTOFIX_BASE: ${{ github.workspace }}/.renovate-autofix-base
         run: bash -euo pipefail -c "$VERIFY_RUN"
 
       - name: Upload the verified patch
