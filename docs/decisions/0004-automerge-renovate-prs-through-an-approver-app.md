@@ -23,10 +23,10 @@ date: 2026-12-03
 
 ## Decision
 
-We will approve automergeable Renovate PRs with a dedicated App, `a-homelab-renovate-approve`, from the review's report job, and let GitHub's auto-merge, turned on by Renovate's `platformAutomerge`, merge them once `CI` passes, because it keeps every ruleset rule in force and keeps the approval out of the job that runs Claude.
+We will approve automergeable Renovate PRs with a dedicated App, `a-homelab-renovate-review`, from the review's report job, and let GitHub's auto-merge, turned on by Renovate's `platformAutomerge`, merge them once `CI` passes, because it keeps every ruleset rule in force and keeps the approval out of the job that runs Claude.
 
 Autofix stays out of `gitIgnoredAuthors`. Decision 0003's condition becomes "while Renovate merges through GitHub's auto-merge": GitHub merges a fixed PR without Renovate rebuilding the branch, so the fix survives.
 
 ## Consequences
 
-Each repository with the review installs the approver App and can read its client ID and key. The report job dismisses the App's approval whenever an update stops qualifying, because approvals outlive pushes. A repository without the review never gets an approval, so it never automerges. Moving to Renovate's own merge, such as a merge queue Renovate drives, means revisiting 0003.
+Each repository with the review installs the App and can read its client ID and key. The App needs Contents write as well as Pull requests write, because community testing found an App's approval doesn't count toward required reviews without it ([nateinaction/factory#18](https://github.com/nateinaction/factory/issues/18)); the report job's token asks only for Pull requests write. The report job dismisses the App's approval whenever an update stops qualifying, because approvals outlive pushes. A repository without the review never gets an approval, so it never automerges. Moving to Renovate's own merge, such as a merge queue Renovate drives, means revisiting 0003.

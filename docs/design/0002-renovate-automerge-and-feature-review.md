@@ -31,7 +31,7 @@ Precedents: bo0tzz's review sorts findings into breaking changes, deprecations, 
 
 | Verdict | Meaning | Merge |
 | --- | --- | --- |
-| `pass` | Safe as it is, nothing to read | Approved by the approver App, then auto-merged |
+| `pass` | Safe as it is, nothing to read | Approved by the review App, then auto-merged |
 | `review` | Safe, or safe once fixed, with findings to read | Waits for Ben |
 | `hold` | Not safe as it is | Waits for Ben; fails `CI` when `enforce: true` |
 
@@ -46,7 +46,7 @@ When adopting it changes existing config, the finding carries `file`, `current` 
 ### Approval and merge
 
 - The shared Renovate preset sets `automerge: true` with the default `platformAutomerge`, so Renovate turns on GitHub's auto-merge when it opens a PR [R4]. It also sets `minimumReleaseAge: "3 days"` with `internalChecksFilter: "strict"`, Renovate's recommended pairing, so no branch exists until a release has aged [R5]; homeracker runs a 3-day soak [E1].
-- A new App, `a-homelab-renovate-approve`, with Pull requests write only, installed on each repository that runs the review. Its name follows Mend's helper. Its token exists only in the report job, which never runs Claude ([decision 0002](../decisions/0002-keep-write-tokens-out-of-the-job-that-runs-claude.md)).
+- A new App, `a-homelab-renovate-review`, with Pull requests write, installed on each repository that runs the review. Its token exists only in the report job, which never runs Claude ([decision 0002](../decisions/0002-keep-write-tokens-out-of-the-job-that-runs-claude.md)).
 - The report job approves when the rules say automerge, and otherwise dismisses the App's earlier approval. Approvals survive pushes under the ruleset, so without the dismissal a new commit could merge on an old approval. Both happen before the `CI` gate finishes, and a failed call fails the job, so `CI` fails closed.
 - On `review` or `hold`, the report job labels the PR `renovate-review/needs-review` and requests a review from a `reviewers` input, so GitHub notifies Ben. Renovate adds reviewers only when an automerge fails a check [R4], which a `review` does not.
 - Ben's paths on a `review`: approve an autofix patch, after which the fixed commit is reviewed again and auto-merges on `pass`; or approve the PR himself, which merges it once `CI` passes.
@@ -86,6 +86,7 @@ The missing approval already blocks the merge. A red check on a safe update woul
 
 ## Updates
 
+- 2026-12-03: the approver App is `a-homelab-renovate-review`, named after the workflow it serves. It also has Contents write: community testing found an App's approval is silently ignored for required reviews without it ([nateinaction/factory#18](https://github.com/nateinaction/factory/issues/18)). The report job's token still asks only for Pull requests write; whether that approval counts is checked on the first automerge.
 - 2026-12-03: accepted by Ben and built in [renovate-review.yaml](../../.github/workflows/renovate-review.yaml), with github-actions wired in [ci-pr.yaml](../../.github/workflows/ci-pr.yaml) and [renovate.jsonc](../../renovate.jsonc); not yet run on GitHub. Where the build differs from the design above:
   - The automerge and release-age settings are in github-actions' `renovate.jsonc`, not the shared preset, so gitops and helm-charts don't change until they run the review. They move to the preset then.
   - It also sets `minimumReleaseAgeBehaviour: timestamp-optional`. Renovate's default, `timestamp-required`, never opens an update whose datasource reports no release timestamp.

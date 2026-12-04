@@ -3,7 +3,7 @@ name: Renovate review
 # Reusable workflow that has Claude Code review a Renovate pull request: the
 # updates, their release notes, and how the repository uses what changed. It
 # posts the verdict (pass, review or hold) as a PR comment, approves a clean
-# pass as the approver App so GitHub's auto-merge can merge it, and flags the
+# pass as the a-homelab-renovate-review App so GitHub's auto-merge can merge it, and flags the
 # rest for a person. With `enforce: true` it fails on a hold or a missing
 # verdict, so a ci-pr.yaml gate can require it.
 #
@@ -66,11 +66,11 @@ on:
         required: false
         type: string
         default: ""
-      approve-client-id:
+      client-id:
         description: >-
-          Client ID of the a-homelab-renovate-approve GitHub App. Pass
-          vars.RENOVATE_APPROVE_APP_CLIENT_ID. Empty never approves, so nothing
-          automerges.
+          Client ID of the a-homelab-renovate-review GitHub App, which approves
+          a clean pass. Pass vars.RENOVATE_REVIEW_APP_CLIENT_ID. Empty never
+          approves, so nothing automerges.
         required: false
         type: string
         default: ""
@@ -88,8 +88,8 @@ on:
       claude-code-oauth-token:
         description: Claude Code OAuth token. Pass secrets.CLAUDE_CODE_OAUTH_TOKEN.
         required: true
-      approve-app-private-key:
-        description: Private key of the a-homelab-renovate-approve GitHub App. Pass secrets.RENOVATE_APPROVE_APP_PRIVATE_KEY.
+      app-private-key:
+        description: Private key of the a-homelab-renovate-review GitHub App. Pass secrets.RENOVATE_REVIEW_APP_PRIVATE_KEY.
         required: false
     outputs:
       fixable-count:
@@ -372,14 +372,16 @@ jobs:
 
       # An override is a person's decision, so it neither approves nor
       # withdraws an approval.
-      - name: Generate approver token
-        id: approver
-        if: inputs.approve-client-id != '' && steps.findings.outputs.reason != 'override'
+      - name: Generate the review App's token
+        id: app
+        if: inputs.client-id != '' && steps.findings.outputs.reason != 'override'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          client-id: ${{ inputs.approve-client-id }}
-          private-key: ${{ secrets.approve-app-private-key }}
+          client-id: ${{ inputs.client-id }}
+          private-key: ${{ secrets.app-private-key }}
           repositories: ${{ github.event.repository.name }}
+          # The App also has Contents write, which an App reportedly needs for
+          # its approval to count; reviewing needs only this.
           permission-pull-requests: write
 
       # The ruleset keeps approvals across pushes. When an update stops
@@ -388,10 +390,10 @@ jobs:
       # different code; an approval of the current commit stays. It runs before
       # the CI gate can pass, and a failed call fails the job, and with it CI.
       - name: Approve or withdraw approvals
-        if: steps.approver.outcome == 'success'
+        if: steps.app.outcome == 'success'
         env:
-          GH_TOKEN: ${{ steps.approver.outputs.token }}
-          APPROVER: ${{ steps.approver.outputs.app-slug }}[bot]
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APPROVER: ${{ steps.app.outputs.app-slug }}[bot]
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           AUTOMERGE: ${{ steps.findings.outputs.automerge }}
@@ -466,7 +468,7 @@ jobs:
           ENFORCE: ${{ inputs.enforce }}
           MODEL: ${{ inputs.model }}
           OVERRIDE_LABEL: ${{ inputs.override-label }}
-          APPROVED: ${{ steps.approver.outcome == 'success' && steps.findings.outputs.automerge == 'true' }}
+          APPROVED: ${{ steps.app.outcome == 'success' && steps.findings.outputs.automerge == 'true' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
