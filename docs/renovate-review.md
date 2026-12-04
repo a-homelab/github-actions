@@ -6,6 +6,8 @@ Claude never approves or merges anything itself. Its verdict and findings go thr
 
 ## How it works
 
+[Renovate architecture](architecture/renovate.md) shows how this workflow fits with the others, with diagrams of every path.
+
 ```
 context -> assess -> report
 ```

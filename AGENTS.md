@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Reusable GitHub workflows and composite actions that other a-homelab repositories call at `@main`, so a merged change reaches every caller on its next run. Each reusable workflow is documented in `docs/<name>.md`; planned work is in `docs/design/` and the decisions behind it in `docs/decisions/`.
+Reusable GitHub workflows and composite actions that other a-homelab repositories call at `@main`, so a merged change reaches every caller on its next run. Each reusable workflow is documented in `docs/<name>.md`; planned work is in `docs/design/` and the decisions behind it in `docs/decisions/`. Before changing any Renovate workflow, read [docs/architecture/renovate.md](docs/architecture/renovate.md): it shows how the Renovate run, review, and autofix fit together, and the invariants they keep.
 
 ## Commands
 

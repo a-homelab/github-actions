@@ -1,6 +1,6 @@
 # Renovate
 
-Reusable workflow that runs self-hosted Renovate against the calling repository as the `a-homelab-renovate` GitHub App.
+Reusable workflow that runs self-hosted Renovate against the calling repository as the `a-homelab-renovate` GitHub App. For how it fits with the review and autofix, see [Renovate architecture](architecture/renovate.md).
 
 Each repository runs its own Renovate job from a small caller workflow, which owns the schedule. The update rules live in the repository's `renovate.jsonc`, which extends the shared preset in [a-homelab/renovate-config](https://github.com/a-homelab/renovate-config). This workflow sets only Renovate's global, self-hosted configuration.
 

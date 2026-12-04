@@ -6,6 +6,8 @@ The design and the decisions behind it are in [docs/design/0001-renovate-autofix
 
 ## How it works
 
+[Renovate architecture](architecture/renovate.md) shows how this workflow fits with the others, with diagrams of every path.
+
 ```
 context -> agent -> verify -> detect -> publish                      (no person needed)
                                      \-> request ... /autofix apply -> command -> publish
