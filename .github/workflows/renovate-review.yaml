@@ -252,11 +252,14 @@ jobs:
           # skipping itself when the PR changes a workflow file, which the
           # Claude GitHub App's token exchange does.
           github_token: ${{ github.token }}
-          allowed_bots: a-homelab-renovate[bot]
+          # An autofix commit starts the next review as the autofix App, so
+          # both Apps that push to Renovate branches may start one. The
+          # context job still reviews only Renovate's own PRs.
+          allowed_bots: a-homelab-renovate[bot],a-homelab-renovate-autofix[bot]
           # Only the PR number and fixed paths go into the prompt; Claude reads
           # the untrusted PR text itself, as data.
           prompt: |
-            Review Renovate pull request #${{ github.event.pull_request.number }} in ${{ github.repository }}, decide whether it is safe to merge, and find what a person should read before it merges. An update you pass merges automatically.
+            Review Renovate pull request #${{ github.event.pull_request.number }} in ${{ github.repository }}, decide whether it is safe to merge, and find what a person should read before it merges. An update you pass can merge without anyone reading it.
 
             The working directory is the repository at the PR's base commit. Read the change with `gh pr view ${{ github.event.pull_request.number }}` and `gh pr diff ${{ github.event.pull_request.number }}`. If `${{ inputs.guide-path }}` exists, read it first: it says what matters in this repository. If `.renovate-review/rendered` exists, it holds rendered output for this change from the repository's CI, such as each affected deployment's manifests before and after and the diff of an upstream chart's default values; read its index first, then every part the update touches.
 
@@ -294,7 +297,7 @@ jobs:
             A deprecation that still works does not make an update a hold; report it and keep the verdict on the other criteria. Something this update removes is a breaking change, not a deprecation.
 
             Return one verdict:
-            - `pass`: safe to merge as it is, and nothing a person should read. The only findings allowed are `security` fixes. The update then merges automatically.
+            - `pass`: safe to merge as it is, and nothing a person should read. The only findings allowed are `security` fixes. Nobody reads the update before it merges.
             - `review`: safe to merge, or safe once its `fix: auto` findings are applied, but a person should read the findings first: features to adopt, deprecations, changed defaults or behaviour.
             - `hold`: a breaking change affects this repository and no `auto` fix covers it, a manual step is needed, the update skips a version that must be applied in order, the release notes are missing and the update is a major one, or you are unsure.
 

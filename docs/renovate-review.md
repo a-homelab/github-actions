@@ -162,7 +162,7 @@ Claude reads text that third parties control: release notes, changelogs, and the
 
 - The prompt carries only the PR number and fixed paths. Claude reads the PR text itself and is told to treat it as data.
 - The `assess` job checks out the base commit, never the PR's code. Claude can read files, run `gh pr view`, `gh pr diff`, `gh release view` and `gh release list`, and fetch from `raw.githubusercontent.com` and any `allowed-domains`. It can't edit files, search the web, or run any other command.
-- `allowed_bots` names only `a-homelab-renovate[bot]`. The action treats the bot as an author without write access, so it also blocks shells and package managers and reads Claude's config from the default branch.
+- `allowed_bots` names only `a-homelab-renovate[bot]` and `a-homelab-renovate-autofix[bot]`, whose commit starts the review of a fixed PR. The action treats a bot as an author without write access, so it also blocks shells and package managers and reads Claude's config from the default branch.
 - Only the `report` job writes, and it decides with fixed rules, so autofix never starts on a finding that lacks a source, exact text, or an allowed path, and nothing automerges while a finding needs reading.
 - The action and its dependencies are pinned by commit SHA.
 
