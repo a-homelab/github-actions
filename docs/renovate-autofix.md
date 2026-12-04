@@ -76,6 +76,7 @@ Its `if:` only keeps other comments from starting a runner; the reusable workflo
 | `findings` | No | `[]` | The review's `findings` output. The command caller leaves it out. |
 | `fixable-paths` | No | empty | Files a fix can change, one glob per line. Pass the review's list; the command caller leaves it out. |
 | `verify-run` | No | empty | Shell commands that check the patched PR head, such as a linter. They run in the checkout with no token. Empty runs no checks. |
+| `protected-pattern` | No | empty | A Python regular expression for more changed lines that need a person's `/autofix apply`, such as Helm values keys that grant privileges. See [When a person approves](#when-a-person-approves). |
 | `model` | No | `claude-sonnet-5-5` | The Claude model. |
 | `max-turns` | No | `40` | Claude Code's `--max-turns` for the agent. |
 | `allowed-domains` | No | empty | Extra domains Claude can fetch, one per line, on top of `raw.githubusercontent.com`. |
@@ -128,7 +129,8 @@ A patch that breaks any rule fails the job with one error per problem, and nothi
 A patch publishes without anyone when it passes `verify` and `detect`, unless it:
 
 - applies a `feature` finding; or
-- changes a line that can run code or reach secrets: a `run`, `shell`, `uses`, `script`, `env`, `permissions`, `if`, `container`, `services`, `entrypoint`, `command` or `args` key, or a line that mentions `secrets.`, `github.token`, `GITHUB_TOKEN` or `github.event.`.
+- changes a line that can run code or reach secrets: a `run`, `shell`, `uses`, `script`, `env`, `permissions`, `if`, `container`, `services`, `entrypoint`, `command` or `args` key, or a line that mentions `secrets.`, `github.token`, `GITHUB_TOKEN` or `github.event.`; or
+- changes a line that matches the caller's `protected-pattern`. The built-in keys are a workflow's; a repository of Helm values names its own, such as `securityContext`, `hostPath` or RBAC `rules`, whose change deploys with more privileges once merged.
 
 Those wait, stored as an artifact and on no branch, until someone with write access replies `/autofix apply`, because a commit on the PR branch runs the PR's workflows with the repository's secrets. [Decision 0005](decisions/0005-ask-a-person-only-for-autofix-patches-that-can-run-code.md) records why, and [decision 0006](decisions/0006-approve-autofix-patches-with-a-comment-command.md) why a comment and not an environment.
 

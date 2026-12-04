@@ -54,6 +54,14 @@ on:
         required: false
         type: string
         default: ""
+      protected-pattern:
+        description: >-
+          A Python regular expression for more changed lines that need a person's
+          `/autofix apply`, on top of the built-in keys that run code or reach
+          secrets, such as Helm values keys that grant privileges. Empty adds none.
+        required: false
+        type: string
+        default: ""
       model:
         description: Claude model ID.
         required: false
@@ -329,6 +337,7 @@ jobs:
           FINDINGS: ${{ runner.temp }}/findings.json
           VERIFIED: ${{ runner.temp }}/verified
           FIXABLE_PATHS: ${{ inputs.fixable-paths }}
+          PROTECTED_PATTERN: ${{ inputs.protected-pattern }}
         run: |
           import json, os, re, subprocess, sys
           from pathlib import Path
@@ -349,6 +358,11 @@ jobs:
               r"^\s*-?\s*(run|shell|uses|script|env|permissions|if|container|services|entrypoint|command|args)\s*:"
               r"|secrets\.|github\.token|GITHUB_TOKEN|github\.event\."
           )
+          try:
+              EXTRA_PROTECTED = re.compile(os.environ["PROTECTED_PATTERN"]) if os.environ["PROTECTED_PATTERN"] else None
+          except re.error as e:
+              print(f"::error::Invalid protected-pattern: {e}")
+              sys.exit(1)
           HEADER = re.compile(r"^index [0-9a-f]+\.\.[0-9a-f]+( [0-7]+)?$")
           SAFE_PATH = re.compile(r"^[A-Za-z0-9._/-]+$")
 
@@ -458,6 +472,8 @@ jobs:
               for line in removed + added:
                   if PROTECTED.search(line):
                       reasons.append(f"{path} changes a line that can run code or reach secrets: {line.strip()!r}")
+                  elif EXTRA_PROTECTED and EXTRA_PROTECTED.search(line):
+                      reasons.append(f"{path} changes a line that protected-pattern names: {line.strip()!r}")
 
           for args in (["git", "apply", "--check"], ["git", "apply"]):
               done = subprocess.run(args + [os.environ["PATCH"]], capture_output=True, text=True)
