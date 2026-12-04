@@ -27,3 +27,5 @@ We will run Claude only in jobs whose tokens can read, and have a job that never
 ## Consequences
 
 Autofix is four jobs (agent, verify, approve, publish) instead of one, with one approval click per fix. Each repository needs a verify allowlist and per-finding checks, kept current as its layout changes. The publishing App, `a-homelab-renovate-autofix`, has Contents and Workflows write and is installed on github-actions only to start, so its commit starts CI and can fix workflow inputs.
+
+[Decision 0005](0005-ask-a-person-only-for-autofix-patches-that-can-run-code.md) replaces "a person approves it" with approval only for patches that adopt a feature or could run code or reach secrets, plus threat detection on every patch. The rest of this decision stands.
