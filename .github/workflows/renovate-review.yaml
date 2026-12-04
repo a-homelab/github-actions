@@ -484,28 +484,37 @@ jobs:
               ;;
           esac
 
-          if [ "$ENFORCE" = "true" ]; then
-            mode="a required check"
-          else
-            mode="shadow mode: the check reports but never fails"
-          fi
-          if [ "$APPROVED" = "true" ]; then
-            merge="approved for automerge"
-          else
-            merge="not approved for automerge"
-          fi
-
           # Written by the first step only when Claude returned a verdict.
           result_file="${RUNNER_TEMP}/review.json"
           verdict=$(jq -r '.verdict // empty' "$result_file" 2>/dev/null || true)
           body_file=$(mktemp)
+          # What happens next, for the comment's closing line.
+          case "$verdict" in
+            pass)
+              if [ "$APPROVED" = "true" ]; then
+                next="Approved for automerge."
+              else
+                next="Passed, but this repository has no review App, so it doesn't automerge."
+              fi
+              ;;
+            review)
+              next="Waiting for a person's approval."
+              ;;
+            hold)
+              if [ "$ENFORCE" = "true" ]; then
+                next="Held: this check fails until a person resolves it."
+              else
+                next="Held for a person's approval."
+              fi
+              ;;
+          esac
           if [[ "$verdict" =~ ^(pass|review|hold)$ ]]; then
             # Claude's text derives from third-party release notes, so "@" is
             # rendered as an entity outside code, and backticks can't end a
             # code span early: the comment can never mention anyone. Diff
             # lines start with "-" or "+", so they can't close their fence.
             jq -r --arg marker "${COMMENT_MARKER}fingerprint=${FINGERPRINT} verdict=${verdict} -->" \
-                  --arg model "$MODEL" --arg mode "$mode" --arg merge "$merge" --arg run "$RUN_URL" '
+                  --arg model "$MODEL" --arg next "$next" --arg run "$RUN_URL" '
               def safe: gsub("@"; "&#64;");
               def code: gsub("`"; "'"'"'");
               def lines: rtrimstr("\n") | split("\n");
@@ -550,7 +559,7 @@ jobs:
                   "", "### Before merging", (.actions_required[] | "- \(. | safe)")
                  else empty end),
                 "",
-                "<sub>Reviewed by Claude (\($model)), \($mode), \($merge). [Run](\($run)).</sub>"
+                "<sub>\($next) Reviewed by Claude (\($model)). [Run](\($run)).</sub>"
               ] | join("\n") | .[0:60000]' "$result_file" > "$body_file"
           else
             verdict=missing
