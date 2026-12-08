@@ -39,6 +39,12 @@ on:
       app-private-key:
         description: Private key of the a-homelab-renovate GitHub App. Pass secrets.RENOVATE_APP_PRIVATE_KEY.
         required: true
+      host-rules:
+        description: >-
+          A JSON array of Renovate hostRules, such as credentials for a private
+          registry. Renovate reads it as RENOVATE_HOST_RULES. Leave it out when
+          every registry the repository uses is public.
+        required: false
 
 permissions: {}
 
@@ -156,6 +162,8 @@ jobs:
           # Commit through GitHub's API, so GitHub signs Renovate's commits.
           RENOVATE_PLATFORM_COMMIT: enabled
           RENOVATE_REPOSITORY_CACHE: ${{ inputs.repository-cache }}
+          # Empty when the caller passes no rules, which Renovate ignores.
+          RENOVATE_HOST_RULES: ${{ secrets.host-rules }}
           LOG_LEVEL: ${{ inputs.log-level }}
 
       # Cache keys are immutable, so each run saves under its own key and the

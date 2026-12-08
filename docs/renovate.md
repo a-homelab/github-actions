@@ -83,6 +83,7 @@ jobs:
 | Secret | Required | Description |
 | --- | --- | --- |
 | `app-private-key` | Yes | The `a-homelab-renovate` App's private key. Pass `secrets.RENOVATE_APP_PRIVATE_KEY`. |
+| `host-rules` | No | A JSON array of Renovate [`hostRules`](https://docs.renovatebot.com/configuration-options/#hostrules), such as the login for a private registry. Renovate reads it as `RENOVATE_HOST_RULES`. Leave it out when every registry is public. |
 
 ## Outputs
 
@@ -111,6 +112,17 @@ Renovate edits the dashboard and its own PRs on every run, so edit events start 
 - **Token:** it mints an App installation token for the calling repository and `renovate-config` only. The preset repository is private, and Renovate reads it with this token. The token expires after an hour, so the job times out after 45 minutes.
 - **Signed commits:** `RENOVATE_PLATFORM_COMMIT=enabled` makes Renovate commit through GitHub's API, so GitHub signs the commits as the App.
 - **No onboarding:** `RENOVATE_ONBOARDING=false` with `RENOVATE_REQUIRE_CONFIG=required`. A repository without `renovate.jsonc` is skipped and never gets an onboarding PR.
+- **Private registries:** a `host-rules` secret becomes `RENOVATE_HOST_RULES`; Renovate ignores the variable when it is empty. Build it in the caller from the registry's existing secrets:
+
+  ```yaml
+  secrets:
+    app-private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+    host-rules: >-
+      ${{ format('[{{"matchHost":"registry.example.com","username":"{0}","password":"{1}"}}]',
+      secrets.REGISTRY_USERNAME, secrets.REGISTRY_PASSWORD) }}
+  ```
+
+  `format` doesn't escape JSON, so this works only for credentials without `"` or `\`.
 - **One run at a time per repository:** a new run waits for the current one. Cancelling a run midway can leave a branch half-updated.
 - **Repository cache:** Renovate's repository cache persists between runs in the Actions cache. Each run saves under a new key, because cache keys can't be overwritten, and the next run restores the newest. Runs started by a PR edit don't save, because their cache lands in that PR's scope.
 
