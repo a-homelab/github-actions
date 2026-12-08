@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Reusable GitHub workflows and composite actions that other a-homelab repositories call at `@main`, so a merged change reaches every caller on its next run. The [README](README.md) is the human entry point. Each reusable workflow has a reference page, `docs/<name>.md`, and the composite actions share `docs/actions.md`; how-to guides are in `docs/how-to/`, planned work in `docs/design/`, and the decisions behind it in `docs/decisions/`. Before changing any Renovate workflow, read [docs/architecture/renovate.md](docs/architecture/renovate.md): it shows how the Renovate run, review, and autofix fit together, and the invariants they keep.
+Reusable GitHub workflows and composite actions that other a-homelab repositories call at `@main`, so a merged change reaches every caller on its next run. The [README](README.md) is the human entry point. Each reusable workflow has a reference page, `docs/<name>.md`, and the composite actions share `docs/actions.md`; how-to guides are in `docs/how-to/`, planned work in `docs/design/`, the decisions behind it in `docs/decisions/`, and dated research notes in `docs/research/`. Before changing any Renovate workflow, read [docs/architecture/renovate.md](docs/architecture/renovate.md): it shows how the Renovate run, review, and autofix fit together, and the invariants they keep.
 
 ## Commands
 
