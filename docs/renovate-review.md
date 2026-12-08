@@ -102,7 +102,7 @@ The caller job grants `contents: read` and `pull-requests: write`. The `assess` 
 The workflow runs three jobs:
 
 - **context** fingerprints the PR's diff with `git patch-id`. With the override label, the check passes without Claude. When the diff matches the last `pass`, which happens when Renovate rebases without changing anything, the review reuses it. A `hold` is always reviewed again.
-- **assess** runs Claude Code (`anthropics/claude-code-action`) on the PR's base commit with a read-only token and returns a JSON verdict: `verdict`, `risk`, `summary`, `updates`, `findings`, and `actions_required`. A new push cancels an assessment in progress.
+- **assess** runs Claude Code (`anthropics/claude-code-action`) on the PR's base commit with a read-only token and returns a JSON verdict: `verdict`, `risk`, `summary`, `updates`, `findings`, and `actions_required`. It then lists every tool call Claude Code denied, with its command or URL, in the job summary and log; the action itself logs only a count. A new push cancels an assessment in progress.
 - **report** never runs Claude. It checks the verdict and each finding with fixed rules, approves or withdraws approvals, labels the PR and requests a review when it waits for a person, posts the comment, and passes or fails the check.
 
 ## What the review reads
@@ -163,7 +163,7 @@ In a repository where an update changes rendered output, such as Helm charts, re
 Claude reads text that third parties control: release notes, changelogs, and the PR body. The workflow assumes some of that text tries to steer it.
 
 - The prompt carries only the PR number and fixed paths. Claude reads the PR text itself and is told to treat it as data.
-- The `assess` job checks out the base commit, never the PR's code. Claude can read files, run `gh pr view`, `gh pr diff`, `gh release view` and `gh release list`, and fetch from `raw.githubusercontent.com` and any `allowed-domains`. It can't edit files, search the web, or run any other command.
+- The `assess` job checks out the base commit, never the PR's code. Claude can read files, run `gh pr view`, `gh pr diff`, `gh release view` and `gh release list`, and fetch from `raw.githubusercontent.com` and any `allowed-domains`. It can't edit files, search the web, or run any other command. Each `gh` command runs only on its own: Claude Code checks every part of a compound command, so a pipe, `&&`, `;`, a redirect to a file or an environment-variable prefix such as `GH_PAGER=cat` is denied. The prompt tells Claude to select fields with gh's `--json` and `--jq` instead.
 - `allowed_bots` names only `a-homelab-renovate[bot]` and `a-homelab-renovate-autofix[bot]`, whose commit starts the review of a fixed PR. The action treats a bot as an author without write access, so it also blocks shells and package managers and reads Claude's config from the default branch.
 - Only the `report` job writes, and it decides with fixed rules, so autofix never starts on a finding that lacks a source, exact text, or an allowed path, and nothing automerges while a finding needs reading.
 - The action and its dependencies are pinned by commit SHA.
