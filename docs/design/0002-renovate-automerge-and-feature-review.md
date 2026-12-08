@@ -94,6 +94,7 @@ The missing approval already blocks the merge. A red check on a safe update woul
   - GitHub's auto-merge needs the repository setting **Allow auto-merge**, which is off in every a-homelab repository today.
 
 - 2026-12-04: [decision 0007](../decisions/0007-review-updates-exhaustively-and-adopt-features-eagerly.md) replaces the rule that leaves out features touching nothing the repository uses: the review now reports every feature or recommended practice that applies to what the repository deploys or configures, and reads the notes of every release an update spans, for a chart and the application it packages.
+- 2026-12-07: gitops turned on automerge before helm-charts, with its own copy of the automerge and release-age settings. Its `renovate.jsonc` leaves Cilium, and minor or major updates of Istio, the GPU Operator, Rook and Ceph, for Ben to merge.
 
 ## References
 
