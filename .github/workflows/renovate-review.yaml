@@ -152,7 +152,7 @@ jobs:
       github.event.pull_request.user.login == 'a-homelab-renovate[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       startsWith(github.event.pull_request.head.ref, 'renovate/')
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -199,7 +199,7 @@ jobs:
     name: Assess
     needs: context
     if: needs.context.outputs.review == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     # A new push to the PR supersedes a review in progress.
     concurrency:
@@ -348,7 +348,7 @@ jobs:
       - assess
     # Runs whenever context ran, so a failed or cancelled review still reports.
     if: always() && needs.context.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       # Read: to show the commits autofix made on the PR.

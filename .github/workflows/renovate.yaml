@@ -31,10 +31,12 @@ on:
         type: string
         default: enabled
       runs-on:
-        description: Runner label.
+        description: >-
+          Runner label. Empty uses the caller's RUNS_ON variable, or
+          ubuntu-latest when the caller has none.
         required: false
         type: string
-        default: ubuntu-latest
+        default: ""
     secrets:
       app-private-key:
         description: Private key of the a-homelab-renovate GitHub App. Pass secrets.RENOVATE_APP_PRIVATE_KEY.
@@ -72,7 +74,7 @@ jobs:
           github.event.pull_request.head.repo.full_name == github.repository &&
           startsWith(github.event.pull_request.head.ref, 'renovate/'))
       )
-    runs-on: ${{ inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on || vars.RUNS_ON || 'ubuntu-latest' }}
     # The App installation token expires after an hour.
     timeout-minutes: 45
     # One run per repository at a time. A run cancelled midway can leave a

@@ -137,14 +137,21 @@ on:
         type: boolean
 
       runs-on:
-        description: Runner label for the utility jobs (tag computation, manifest merge)
-        default: ubuntu-latest
+        description: >-
+          Runner label for the utility jobs (tag computation, manifest merge).
+          Empty uses the caller's RUNS_ON variable, or ubuntu-latest when the
+          caller has none.
+        default: ""
         required: false
         type: string
 
       runs-on-linux-amd64:
-        description: Runner label for linux/amd64 builds. ubuntu-latest has about 20 GB free; an image whose extracted size approaches that needs a larger runner here.
-        default: ubuntu-latest
+        description: >-
+          Runner label for linux/amd64 builds. Empty uses the caller's RUNS_ON
+          variable, or ubuntu-latest when the caller has none. ubuntu-latest
+          has about 20 GB free; an image whose extracted size approaches that
+          needs a larger runner here.
+        default: ""
         required: false
         type: string
 
@@ -207,7 +214,7 @@ permissions:
 jobs:
   prepare:
     name: Prepare tags and build matrix
-    runs-on: ${{ inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on || vars.RUNS_ON || 'ubuntu-latest' }}
     outputs:
       tags: ${{ steps.tags.outputs.tags }}
       matrix-include: ${{ steps.matrix.outputs.include }}
@@ -233,7 +240,7 @@ jobs:
           values: ${{ inputs.platforms }}
           include: |
             [
-              {"platform": "linux/amd64", "runs-on": "${{ inputs.runs-on-linux-amd64 }}"},
+              {"platform": "linux/amd64", "runs-on": "${{ inputs.runs-on-linux-amd64 || vars.RUNS_ON || 'ubuntu-latest' }}"},
               {"platform": "linux/arm64", "runs-on": "${{ inputs.runs-on-linux-arm64 }}"}
             ]
 
@@ -314,7 +321,7 @@ jobs:
     name: Merge image manifests ${{ inputs.service-name }}
     # Validation runs (push=false) push nothing, so there is nothing to tag.
     if: ${{ inputs.push }}
-    runs-on: ${{ inputs.runs-on }}
+    runs-on: ${{ inputs.runs-on || vars.RUNS_ON || 'ubuntu-latest' }}
     continue-on-error: ${{ inputs.allow-fail }}
     needs:
       - prepare

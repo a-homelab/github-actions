@@ -1,0 +1,72 @@
+# Builds the runner image for the homelab's actions-runner-controller scale
+# set (docs/actions-runner.md) and publishes it from main as
+# ghcr.io/a-homelab/actions-runner:<runner version>. A pull request only
+# builds it. The weekly run republishes the same tag with current packages,
+# and gitops' Renovate moves the digest it pins.
+name: Actions Runner Image
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "images/actions-runner/**"
+      - ".github/workflows/actions-runner-image.yaml"
+  pull_request:
+    paths:
+      - "images/actions-runner/**"
+      - ".github/workflows/actions-runner-image.yaml"
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+# A cancelled publish on main could leave the tag behind the Dockerfile, so
+# only pull request builds cancel each other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  version:
+    name: Read the runner version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: images/actions-runner
+
+      - name: Read the base image tag
+        id: version
+        run: |
+          version=$(sed -nE 's|^FROM ghcr\.io/actions/actions-runner:([0-9]+\.[0-9]+\.[0-9]+)@sha256:.*|\1|p' images/actions-runner/Dockerfile)
+          if [[ -z "${version}" ]]
+          then
+            echo "::error file=images/actions-runner/Dockerfile::No 'FROM ghcr.io/actions/actions-runner:<version>@sha256:<digest>' line"
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+
+  build-push:
+    needs: version
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/build-push-container.yaml
+    with:
+      service-name: actions-runner
+      context: images/actions-runner
+      file: images/actions-runner/Dockerfile
+      # Only main publishes; a pull request or a dispatch from a branch builds
+      # without pushing, so the tag always matches main's Dockerfile.
+      push: ${{ github.ref == 'refs/heads/main' }}
+      tag-latest: false
+      tags: ${{ needs.version.outputs.version }}

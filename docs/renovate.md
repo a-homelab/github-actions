@@ -74,7 +74,7 @@ jobs:
 | `log-level` | No | `info` | Renovate's `LOG_LEVEL`: `info` or `debug`. Use `debug` to see why a dependency is or isn't updated. |
 | `dry-run` | No | empty | Renovate's `dryRun`: `extract`, `lookup` or `full`. Empty runs for real. |
 | `repository-cache` | No | `enabled` | Renovate's `repositoryCache`: `enabled`, `disabled` or `reset`. |
-| `runs-on` | No | `ubuntu-latest` | The runner label. |
+| `runs-on` | No | empty | The runner label. Empty uses the caller's `RUNS_ON` variable, or `ubuntu-latest` when the caller has none ([Self-hosted runners](actions-runner.md)). |
 
 `workflow_call` inputs can't be restricted to a list of values, so the job's first step checks `log-level`, `dry-run` and `repository-cache` and fails, naming the input, when one has any other value.
 

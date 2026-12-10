@@ -22,6 +22,8 @@ jobs:
 
 Every caller tracks `main`, so a change merged here reaches each caller on its next run. Each workflow's page lists its inputs, secrets, outputs, and the permissions the calling job must grant.
 
+Jobs run on the caller's `RUNS_ON` variable, or on `ubuntu-latest` when the caller has none. Private repositories set it to the homelab's self-hosted runners; [Self-hosted runners](docs/actions-runner.md) explains the setup and builds their image from `images/actions-runner/`.
+
 ## Reusable workflows
 
 | Workflow | What it does |
@@ -38,7 +40,7 @@ Every caller tracks `main`, so a change merged here reaches each caller on its n
 | [`rust-build-test.yaml`](docs/rust-build-test.md) | Builds, runs tests with coverage, and uploads it to Codecov. |
 | [`short-sha.yaml`](docs/short-sha.md) | Returns the short SHA of the commit that started the run. |
 
-The other files in `.github/workflows/` run on this repository itself: `ci-pr.yaml` is its pull request CI, `run-renovate.yaml` and `renovate-autofix-command.yaml` call the Renovate workflows, and the `test-*.yaml` workflows test the container build and `filter-matrix`.
+The other files in `.github/workflows/` run on this repository itself: `ci-pr.yaml` is its pull request CI, `run-renovate.yaml` and `renovate-autofix-command.yaml` call the Renovate workflows, the `test-*.yaml` workflows test the container build and `filter-matrix`, and `actions-runner-image.yaml` publishes the self-hosted runner image.
 
 ## Composite actions
 
@@ -48,6 +50,7 @@ The actions in `actions/` are building blocks for the workflows, and some are us
 
 - [Add Renovate to a repository](docs/how-to/add-renovate-to-a-repository.md) and [Handle a Renovate update that waits for you](docs/how-to/handle-a-renovate-update-that-waits-for-you.md)
 - [Renovate architecture](docs/architecture/renovate.md): how the Renovate workflows fit together
+- [Self-hosted runners](docs/actions-runner.md): where jobs run, and the runner image
 - [Design docs](docs/design/) and [decision records](docs/decisions/): why things are the way they are
 
 ## Contributing

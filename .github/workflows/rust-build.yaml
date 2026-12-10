@@ -54,7 +54,7 @@ jobs:
   build:
     name: Build
     if: inputs.targets == '[]'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     steps:
       - name: Checkout sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -77,7 +77,7 @@ jobs:
   build-cross:
     name: Build (Cross)
     if: inputs.targets != '[]'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:

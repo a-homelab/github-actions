@@ -59,9 +59,11 @@ A ghcr package pushed this way is linked to the repository that pushed it and is
 
 | Input | Default | Used for |
 |-------|---------|----------|
-| `runs-on` | `ubuntu-latest` | tag computation, manifest merge |
-| `runs-on-linux-amd64` | `ubuntu-latest` | linux/amd64 build |
+| `runs-on` | the caller's `RUNS_ON` variable, else `ubuntu-latest` | tag computation, manifest merge |
+| `runs-on-linux-amd64` | the caller's `RUNS_ON` variable, else `ubuntu-latest` | linux/amd64 build |
 | `runs-on-linux-arm64` | `ubuntu-24.04-arm` | linux/arm64 build |
+
+A private repository that sees the org's `RUNS_ON` variable builds amd64 on the homelab runners; see [Self-hosted runners](actions-runner.md).
 
 arm64 builds must run on a native arm64 runner; there is no QEMU fallback, because emulated compiles are an order of magnitude slower and the failure mode is a timeout rather than an error.
 
@@ -128,8 +130,8 @@ The id `github_token` is reserved: the workflow always supplies it, as the relea
 | `cache-to` | Additional cache destinations | |
 | `scan` | Trivy scan of each pushed platform image, by digest | `true` |
 | `allow-fail` | Allow workflow to continue on failure | `false` |
-| `runs-on` | Runner for utility jobs | `ubuntu-latest` |
-| `runs-on-linux-amd64` | Runner for amd64 builds | `ubuntu-latest` |
+| `runs-on` | Runner for utility jobs | `vars.RUNS_ON`, else `ubuntu-latest` |
+| `runs-on-linux-amd64` | Runner for amd64 builds | `vars.RUNS_ON`, else `ubuntu-latest` |
 | `runs-on-linux-arm64` | Runner for arm64 builds | `ubuntu-24.04-arm` |
 
 | Secret | Description |

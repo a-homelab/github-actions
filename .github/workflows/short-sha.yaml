@@ -10,7 +10,7 @@ on:
 jobs:
   get-short-sha:
     name: Get short SHA
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
     outputs:
       short-sha: ${{ steps.compute-short-sha.outputs.short-sha }}
     steps:
