@@ -49,7 +49,7 @@ Jobs already queued keep the label they were given. Cancel their runs and start 
 - Docker Compose
 - mikefarah's `yq` v4, the `yq` that `ubuntu-latest` ships
 - `build-essential`, `pkg-config`, and `libssl-dev`, for Rust crates that compile C or link OpenSSL
-- Python 3 with `pip`, `venv`, and `pipx`
+- Python 3 with `pip`, `venv`, and `pipx`, also on the PATH as `python`
 - `make`, `zstd`, `xz-utils`, `zip`, `rsync`, `wget`, `file`, `gnupg`, `openssh-client`, and `git-lfs`
 
 Nothing else from `ubuntu-latest` is there: no Node.js, Go, Java, .NET, browsers, cloud CLIs, or tool cache. Install them with their setup actions or mise; each job downloads them again, because the runner starts empty.

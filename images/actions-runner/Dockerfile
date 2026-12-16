@@ -27,6 +27,8 @@ USER root
 #   link OpenSSL (setup-rust, rust-* workflows).
 # - python3-venv, python3-pip, pipx: actions/setup-python and our setup-python
 #   action, whose Poetry path installs Poetry with pipx.
+# - python-is-python3: `python`, which ubuntu-latest has and actions such as
+#   re-actors/alls-green call.
 # - zstd: actions/cache compresses with it when present and falls back to
 #   slower gzip otherwise.
 # - git-lfs: actions/checkout with lfs: true.
@@ -51,6 +53,7 @@ RUN install -d -m 0755 /etc/apt/keyrings \
         openssh-client \
         pipx \
         pkg-config \
+        python-is-python3 \
         python3 \
         python3-pip \
         python3-venv \
