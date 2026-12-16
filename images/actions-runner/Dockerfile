@@ -7,7 +7,7 @@ FROM docker/compose-bin:v5.8.1@sha256:37ba7d58d1177e10aa5a1bd0053aab6b8c4e09f20f
 
 # mikefarah's yq v4, which ubuntu-latest ships and workflows call as `yq`.
 # Ubuntu's yq package is a different program with a different syntax.
-FROM mikefarah/yq:4.54.3@sha256:7834187596ad56fd5a81436114e0b0b9dd54c91bb43946d1f7145b2be5f9c3d2 AS yq
+FROM mikefarah/yq:4.55.1@sha256:fa87b3ad7c976c0bed64906caf15d7038da29b47d70259a613aa7694de6dc71b AS yq
 
 # The tag is the runner version, which the image workflow also publishes as
 # this image's tag. GitHub stops sending jobs to a runner 30 days after a
