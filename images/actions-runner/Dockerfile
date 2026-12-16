@@ -13,7 +13,7 @@ FROM mikefarah/yq:4.55.1@sha256:fa87b3ad7c976c0bed64906caf15d7038da29b47d70259a6
 # this image's tag. GitHub stops sending jobs to a runner 30 days after a
 # newer release, and ARC 0.15 then switches the whole scale set off, so this
 # line must keep moving.
-FROM ghcr.io/actions/actions-runner:2.339.0@sha256:10b27a808cadac719f97ba54e0aad3f97de2809fae33a9d7c0e7173147952359
+FROM ghcr.io/actions/actions-runner:2.339.1@sha256:c42d2486c3e48af611257202bf1616cceaa916d5b56d5a1c84a5a138d206e84f
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
