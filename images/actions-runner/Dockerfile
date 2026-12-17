@@ -25,6 +25,7 @@ USER root
 # and security fixes.
 # - build-essential, pkg-config, libssl-dev: Rust crates that compile C or
 #   link OpenSSL (setup-rust, rust-* workflows).
+# - libclang-dev: Rust crates that run bindgen at build time.
 # - python3-venv, python3-pip, pipx: actions/setup-python and our setup-python
 #   action, whose Poetry path installs Poetry with pipx.
 # - python-is-python3: `python`, which ubuntu-latest has and actions such as
@@ -48,6 +49,7 @@ RUN install -d -m 0755 /etc/apt/keyrings \
         gh \
         git-lfs \
         gnupg \
+        libclang-dev \
         libssl-dev \
         make \
         openssh-client \
@@ -68,3 +70,18 @@ COPY --from=compose /docker-compose /usr/local/lib/docker/cli-plugins/docker-com
 COPY --from=yq /usr/bin/yq /usr/local/bin/yq
 
 USER runner
+
+# rustup and a minimal stable toolchain in the runner's home, where
+# ubuntu-latest keeps them, so `cargo` works and a rust-toolchain.toml
+# installs its own toolchain. rustup-init floats to the latest release, like
+# the packages above, and is checked against the checksum rustup publishes.
+ENV PATH="/home/runner/.cargo/bin:${PATH}"
+RUN dist=https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu \
+    && curl --proto '=https' --tlsv1.2 -fsSL "$dist/rustup-init" -o /tmp/rustup-init \
+    && sum=$(curl --proto '=https' --tlsv1.2 -fsSL "$dist/rustup-init.sha256" | cut -d ' ' -f 1) \
+    && echo "$sum  /tmp/rustup-init" | sha256sum -c - \
+    && chmod +x /tmp/rustup-init \
+    && /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain stable \
+    && rm /tmp/rustup-init \
+    && rustup --version \
+    && cargo --version
