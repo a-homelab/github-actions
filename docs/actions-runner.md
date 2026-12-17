@@ -49,6 +49,8 @@ Jobs already queued keep the label they were given. Cancel their runs and start 
 - Docker Compose
 - mikefarah's `yq` v4, the `yq` that `ubuntu-latest` ships
 - `build-essential`, `pkg-config`, and `libssl-dev`, for Rust crates that compile C or link OpenSSL
+- `libclang-dev`, for Rust crates that run bindgen at build time
+- rustup with a minimal stable toolchain, in `~/.cargo` as on `ubuntu-latest`
 - Python 3 with `pip`, `venv`, and `pipx`, also on the PATH as `python`
 - `make`, `zstd`, `xz-utils`, `zip`, `rsync`, `wget`, `file`, `gnupg`, `openssh-client`, and `git-lfs`
 
