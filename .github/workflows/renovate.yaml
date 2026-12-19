@@ -147,14 +147,14 @@ jobs:
         run: echo "RENOVATE_DRY_RUN=${DRY_RUN}" >> "$GITHUB_ENV"
 
       - name: Run Renovate
-        uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
+        uses: renovatebot/github-action@cd01a7e29b5091242878d716318b19d554f7ee30 # v48.0.3
         with:
           token: ${{ steps.app-token.outputs.token }}
           # The full image, tag and digest. The action uses a renovate-image
           # with a tag as it is, and Renovate's github-actions manager reads the
           # version and digest from it and updates both. renovate-version takes
           # a version only, and an expression in either can't be updated.
-          renovate-image: ghcr.io/renovatebot/renovate:45.35.0@sha256:07a609ee507f0d59a362ff3e0dfb52cd68d5506fe585b3c46932dcf3fa17d302
+          renovate-image: ghcr.io/renovatebot/renovate:45.43.8@sha256:5e0094e6475f75c880fe4f9d8576b2ca9a9944e186e1cf5ebf4864e14325edcf
         env:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           # Every repository carries its own renovate.jsonc, so a repository
