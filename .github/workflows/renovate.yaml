@@ -113,7 +113,7 @@ jobs:
 
       - name: Generate GitHub App token
         id: app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ inputs.client-id }}
           private-key: ${{ secrets.app-private-key }}
@@ -147,14 +147,14 @@ jobs:
         run: echo "RENOVATE_DRY_RUN=${DRY_RUN}" >> "$GITHUB_ENV"
 
       - name: Run Renovate
-        uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
+        uses: renovatebot/github-action@6207c0d561960041bfbfef7521f6603c895b286a # v48.0.4
         with:
           token: ${{ steps.app-token.outputs.token }}
           # The full image, tag and digest. The action uses a renovate-image
           # with a tag as it is, and Renovate's github-actions manager reads the
           # version and digest from it and updates both. renovate-version takes
           # a version only, and an expression in either can't be updated.
-          renovate-image: ghcr.io/renovatebot/renovate:45.35.0@sha256:07a609ee507f0d59a362ff3e0dfb52cd68d5506fe585b3c46932dcf3fa17d302
+          renovate-image: ghcr.io/renovatebot/renovate:45.54.4@sha256:c9d00aff77ff86fa1660b6b3eadee6e34615da03761286c9a70a9675bb680256
         env:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           # Every repository carries its own renovate.jsonc, so a repository
