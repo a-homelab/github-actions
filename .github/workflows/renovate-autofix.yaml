@@ -79,6 +79,13 @@ on:
         required: false
         type: string
         default: ""
+      runs-on:
+        description: >-
+          Runner label for every job. Empty uses the caller's RUNS_ON variable, or
+          ubuntu-latest when the caller has none.
+        required: false
+        type: string
+        default: ""
     secrets:
       claude-code-oauth-token:
         description: Claude Code OAuth token. Pass secrets.CLAUDE_CODE_OAUTH_TOKEN; a command caller leaves it out.
@@ -114,7 +121,7 @@ jobs:
       github.event.pull_request.user.login == 'a-homelab-renovate[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       startsWith(github.event.pull_request.head.ref, 'renovate/')
-    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runs-on || vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       pull-requests: read
@@ -172,7 +179,7 @@ jobs:
     name: Agent
     needs: context
     if: needs.context.outputs.run == 'true'
-    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runs-on || vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 20
     # A new push to the PR supersedes a fix in progress.
     concurrency:
@@ -297,7 +304,7 @@ jobs:
     needs:
       - context
       - agent
-    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runs-on || vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 15
     # Read access only for the checkout, which keeps no credentials: no step
     # after it holds a token.
@@ -561,7 +568,7 @@ jobs:
     name: Detect threats
     needs: verify
     if: needs.verify.outputs.has-patch == 'true'
-    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runs-on || vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -648,7 +655,7 @@ jobs:
       - verify
       - detect
     if: needs.verify.outputs.needs-approval == 'true'
-    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runs-on || vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       pull-requests: write
@@ -725,7 +732,7 @@ jobs:
       github.event_name == 'issue_comment' &&
       github.event.issue.pull_request &&
       startsWith(github.event.comment.body, '/autofix')
-    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runs-on || vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       actions: read
@@ -807,7 +814,7 @@ jobs:
       !cancelled() && (
         (needs.detect.result == 'success' && needs.verify.outputs.needs-approval == 'false') ||
         (needs.command.result == 'success' && needs.command.outputs.apply == 'true'))
-    runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runs-on || vars.RUNS_ON || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       actions: read

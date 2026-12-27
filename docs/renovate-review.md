@@ -73,6 +73,7 @@ Keep the Renovate condition on the job, not on the workflow's triggers. On other
 | `client-id` | No | empty | The `a-homelab-renovate-review` App's client ID. Pass `vars.RENOVATE_REVIEW_APP_CLIENT_ID`. Empty never approves, so nothing automerges. An approval alone merges nothing: GitHub's auto-merge, which `automerge` in the repository's `renovate.jsonc` turns on, does. |
 | `reviewers` | No | empty | GitHub logins to request a review from when an update waits for a person, one per line. |
 | `needs-review-label` | No | `renovate-review/needs-review` | The label on an update that waits for a person. |
+| `runs-on` | No | empty | The runner label for every job. Empty uses the caller's `RUNS_ON` variable, or `ubuntu-latest` when the caller has none ([Self-hosted runners](actions-runner.md)). |
 
 ## Secrets
 

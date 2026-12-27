@@ -12,9 +12,9 @@ Every job in the reusable workflows runs on:
 runs-on: ${{ vars.RUNS_ON || 'ubuntu-latest' }}
 ```
 
-Workflows with a `runs-on` input (`renovate.yaml`, `build-push-container.yaml`) use the input first when a caller passes one. A reusable workflow reads the calling repository's variables, so the caller decides where its jobs run.
+Workflows with a `runs-on` input (`renovate.yaml`, `renovate-review.yaml`, `renovate-autofix.yaml`, `build-push-container.yaml`) use the input first when a caller passes one. A reusable workflow reads the calling repository's variables, so the caller decides where its jobs run.
 
-The organization variable `RUNS_ON` holds `homelab-linux-x64` and is visible only to the private repositories selected for it. A repository that can't see it runs on `ubuntu-latest`.
+The organization variable `RUNS_ON` holds `homelab-linux-x64` and is visible only to the private repositories selected for it. A repository that can't see it runs on `ubuntu-latest`. A repository that prefers to name its runner in its own workflows can pass `runs-on` instead of being selected.
 
 > **Warning:** Never make `RUNS_ON` visible to a public repository. The runners' group refuses public repositories, so its jobs would wait for a runner until GitHub cancels them after 24 hours. A public repository also accepts pull requests from forks, and those must not run inside the homelab.
 
