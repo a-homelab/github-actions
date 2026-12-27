@@ -80,6 +80,7 @@ Its `if:` only keeps other comments from starting a runner; the reusable workflo
 | `model` | No | `claude-sonnet-5-5` | The Claude model. |
 | `max-turns` | No | `40` | Claude Code's `--max-turns` for the agent. |
 | `allowed-domains` | No | empty | Extra domains Claude can fetch, one per line, on top of `raw.githubusercontent.com`. |
+| `runs-on` | No | empty | The runner label for every job. Empty uses the caller's `RUNS_ON` variable, or `ubuntu-latest` when the caller has none ([Self-hosted runners](actions-runner.md)). |
 
 ## Secrets
 
